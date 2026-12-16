@@ -1,12 +1,7 @@
 import type { Command } from 'commander';
 import { MockForgeError } from '../../domain/errors.js';
 import { responseBodyJsonSchema, responseStatusSchema } from '../../domain/schemas.js';
-import {
-  isInteractiveSession,
-  promptEndpointPath,
-  promptHttpMethod,
-  zodPromptValidator,
-} from '../prompts/cliPrompts.js';
+import { resolveEndpointTargetInputs, zodPromptValidator } from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
 
 interface ResponseSetOptions {
@@ -36,23 +31,16 @@ export function registerResponseCommands(program: Command, context: CliContext):
     .option('-b, --body <json>', 'JSON response body')
     .option('--no-interactive', 'Disable interactive prompts')
     .action(async (pathArg: string | undefined, options: ResponseSetOptions, command: Command) => {
-      const interactive = isInteractiveSession(context, options.interactive);
-
-      const resolvedPath =
-        pathArg !== undefined
-          ? pathArg
-          : interactive
-            ? await promptEndpointPath(context.promptAdapter)
-            : undefined;
-
-      if (resolvedPath === undefined) {
-        throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
-      }
-
-      const resolvedMethod =
-        command.getOptionValueSource('method') === 'cli' || !interactive
-          ? options.method
-          : await promptHttpMethod(context.promptAdapter);
+      const {
+        interactive,
+        path: resolvedPath,
+        method: resolvedMethod,
+      } = await resolveEndpointTargetInputs(context, {
+        pathArg,
+        methodOption: options.method,
+        interactiveOption: options.interactive,
+        command,
+      });
 
       const resolvedStatus =
         options.status !== undefined

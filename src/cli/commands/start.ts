@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import { z } from 'zod';
-import { loadEnv } from '../../config/env.js';
+import { preprocessNumericInput } from '../../domain/schemas.js';
 import { createMockServer } from '../../server/createMockServer.js';
 import type { CliContext, ServerStartOptions } from '../types.js';
 
@@ -22,17 +22,7 @@ export interface StartMockServerRuntimeOptions extends ServerStartOptions {
 const hostSchema = z.string().trim().min(1, { error: 'Host must not be empty' });
 
 const portSchema = z.preprocess(
-  (value) => {
-    if (typeof value === 'string') {
-      const trimmed = value.trim();
-      if (trimmed.length === 0) {
-        return Number.NaN;
-      }
-      const parsed = Number(trimmed);
-      return Number.isFinite(parsed) ? parsed : Number.NaN;
-    }
-    return value;
-  },
+  preprocessNumericInput,
   z
     .number({ error: 'Port must be an integer between 1 and 65535' })
     .int({ error: 'Port must be an integer between 1 and 65535' })
@@ -114,7 +104,7 @@ export function registerStartCommand(program: Command, context: CliContext): voi
       let port = options.port !== undefined ? portSchema.parse(options.port) : undefined;
 
       if (host === undefined || port === undefined) {
-        const env = loadEnv();
+        const env = context.validateEnv();
         host ??= env.HOST;
         port ??= env.PORT;
       }

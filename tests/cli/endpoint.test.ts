@@ -136,11 +136,33 @@ describe('CLI Program Seam — endpoint add and list', () => {
       deps,
     );
     expect(deleteResult.exitCode).toBe(0);
+
+    const doubleLeadingSlashResult = await runCli(
+      ['endpoint', 'add', '//users/', '--method', 'GET', '--fields', 'id:uuid'],
+      deps,
+    );
+    expect(doubleLeadingSlashResult.exitCode).toBe(0);
+
+    const tripleRootSlashResult = await runCli(
+      ['endpoint', 'add', '///', '--method', 'POST', '--fields', 'ok:boolean'],
+      deps,
+    );
+    expect(tripleRootSlashResult.exitCode).toBe(0);
     expect(getStderr()).toBe('');
+
+    const reservedRepeatedSlashResult = await runCli(
+      ['endpoint', 'add', '///_mockforge/health', '--fields', 'id:uuid'],
+      deps,
+    );
+    expect(reservedRepeatedSlashResult.exitCode).toBe(1);
+    expect(getStderr()).toMatch(/reserved/i);
+
     expect(getStdout()).toContain('POST /orders');
     expect(getStdout()).toContain('PUT /orders/1');
     expect(getStdout()).toContain('PATCH /orders/1');
     expect(getStdout()).toContain('DELETE /');
+    expect(getStdout()).toContain('GET /users');
+    expect(getStdout()).toContain('POST /');
 
     const postEndpoint = await prisma.endpoint.findUnique({
       where: { method_path: { method: 'POST', path: '/orders' } },

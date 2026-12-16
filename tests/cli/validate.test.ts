@@ -321,4 +321,27 @@ describe('CLI Program Seam — validate', () => {
     expect(stderr).toMatch(/override/i);
     expect(stderr).toContain('/valid-path');
   });
+
+  it('exits 1 when responseOverrideBody is JSON null while responseOverrideStatus is SQL NULL', async () => {
+    const cwd = await createTempCwd();
+    const epId = '00000000-0000-0000-0000-000000000104';
+
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "Endpoint" ("id", "method", "path", "count", "latencyMs", "errorRate", "responseOverrideStatus", "responseOverrideBody", "createdAt", "updatedAt")
+       VALUES ($1, 'GET', '/null-jsonb-orphan', 1, 0, 0, NULL, 'null'::jsonb, NOW(), NOW())`,
+      epId,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "Field" ("id", "endpointId", "name", "fieldType", "createdAt", "updatedAt")
+       VALUES ('00000000-0000-0000-0000-000000000204', $1, 'id', 'uuid', NOW(), NOW())`,
+      epId,
+    );
+
+    const validateCtx = createTestDeps({ cwd });
+    const result = await runCli(['validate'], validateCtx.deps);
+
+    expect(result.exitCode).toBe(1);
+    expect(validateCtx.getStderr()).toContain('/null-jsonb-orphan');
+    expect(validateCtx.getStderr()).toMatch(/response override body/i);
+  });
 });

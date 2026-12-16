@@ -49,10 +49,6 @@ export class FieldGeneratorRegistry {
     );
   }
 
-  public has(fieldType: string): fieldType is FieldType {
-    return this.strategies.has(fieldType as FieldType);
-  }
-
   public getStrategy(fieldType: FieldType): FieldGeneratorStrategy {
     const strategy = this.strategies.get(fieldType);
     if (!strategy) {
@@ -85,23 +81,4 @@ export class FieldGeneratorRegistry {
     }
     return Array.from({ length: count }, () => this.generateRecord(fields));
   }
-}
-
-const defaultRegistry = new FieldGeneratorRegistry();
-
-/**
- * Generates a single synthetic Record using the default FieldGeneratorRegistry.
- */
-export function generateRecord(fields: ReadonlyArray<FieldSpecForGeneration>): MockRecord {
-  return defaultRegistry.generateRecord(fields);
-}
-
-/**
- * Generates an array of `count` synthetic Records using the default FieldGeneratorRegistry.
- */
-export function generateRecords(
-  fields: ReadonlyArray<FieldSpecForGeneration>,
-  count: number,
-): MockRecord[] {
-  return defaultRegistry.generateRecords(fields, count);
 }

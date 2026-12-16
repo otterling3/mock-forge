@@ -5,7 +5,10 @@ import { FIELD_TYPES, HTTP_METHODS, type CreateFieldInput } from './types.js';
 const RESERVED_NAMESPACE = '/_mockforge';
 const FIELD_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
-function preprocessNumericInput(value: unknown): unknown {
+/**
+ * Preprocesses string numeric CLI/env inputs by trimming and parsing finite numbers.
+ */
+export function preprocessNumericInput(value: unknown): unknown {
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (trimmed.length === 0) {
@@ -18,11 +21,15 @@ function preprocessNumericInput(value: unknown): unknown {
 }
 
 /**
- * Normalizes a static Endpoint path by ensuring a leading slash and stripping trailing slashes except root.
+ * Normalizes a static Endpoint path by ensuring a leading slash, collapsing repeated leading slashes,
+ * and stripping trailing slashes except root.
  */
 export function normalizeEndpointPath(rawPath: string): string {
-  const withLeadingSlash = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
-  if (withLeadingSlash === '/' || /^\/+$/.test(withLeadingSlash)) {
+  const collapsedLeading = rawPath.replace(/^\/+/, '/');
+  const withLeadingSlash = collapsedLeading.startsWith('/')
+    ? collapsedLeading
+    : `/${collapsedLeading}`;
+  if (withLeadingSlash === '/') {
     return '/';
   }
   return withLeadingSlash.replace(/\/+$/, '');
@@ -124,19 +131,6 @@ export const responseStatusSchema = z.preprocess(
     .min(100, { error: 'Response status must be between 100 and 599' })
     .max(599, { error: 'Response status must be between 100 and 599' }),
 );
-
-/**
- * Parses and validates a JSON string for Response Override bodies.
- */
-export function parseJsonBody(rawJson: string): unknown {
-  try {
-    return JSON.parse(rawJson) as unknown;
-  } catch (error) {
-    throw new MockForgeError('VALIDATION_ERROR', 'Response override body must be valid JSON', {
-      cause: error,
-    });
-  }
-}
 
 export const jsonValueSchema = z.json();
 
@@ -250,32 +244,125 @@ export const removeFieldInputSchema = z.object({
 
 export type ValidatedRemoveFieldInput = z.infer<typeof removeFieldInputSchema>;
 
-export const persistedFieldSchema = z.object({
-  id: z.string().min(1),
-  endpointId: z.string().min(1),
-  name: fieldNameSchema,
-  fieldType: fieldTypeSchema,
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export interface PersistedFieldRow {
+  name: string;
+  fieldType: string;
+}
 
-export const persistedEndpointSchema = z.object({
-  id: z.string().min(1),
-  method: httpMethodSchema,
-  path: endpointPathSchema,
-  count: countSchema,
-  latencyMs: latencyMsSchema,
-  errorRate: errorRateSchema,
-  responseOverride: z
-    .object({
-      status: responseStatusSchema,
-      body: z.unknown(),
-    })
-    .nullable(),
-  fields: z.array(persistedFieldSchema),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export interface PersistedEndpointRow {
+  id: string;
+  method: string;
+  path: string;
+  count: number;
+  latencyMs: number;
+  errorRate: number;
+  responseOverrideStatus: number | null;
+  responseOverrideBody: unknown;
+  fields: PersistedFieldRow[];
+}
+
+export interface PersistedEndpointValidationContext {
+  missingOverrideBodyIds?: ReadonlySet<string>;
+  orphanedOverrideBodyIds?: ReadonlySet<string>;
+}
+
+/**
+ * Validates all domain invariants on a persisted Endpoint row and its Field rows.
+ */
+export function validatePersistedEndpointRow(
+  endpoint: PersistedEndpointRow,
+  context: PersistedEndpointValidationContext = {},
+): string[] {
+  const errors: string[] = [];
+  const label = `Endpoint (${endpoint.id}) ${endpoint.method} ${endpoint.path}`;
+
+  if (!(HTTP_METHODS as readonly string[]).includes(endpoint.method)) {
+    errors.push(
+      `${label}: Invalid HTTP method "${endpoint.method}". Expected one of ${HTTP_METHODS.join(', ')}.`,
+    );
+  }
+
+  const pathResult = endpointPathSchema.safeParse(endpoint.path);
+  if (!pathResult.success) {
+    const detail = pathResult.error.issues.map((issue) => issue.message).join('; ');
+    errors.push(`${label}: Invalid path "${endpoint.path}" (${detail}).`);
+  } else if (normalizeEndpointPath(endpoint.path) !== endpoint.path) {
+    errors.push(
+      `${label}: Path "${endpoint.path}" is not normalized (expected "${normalizeEndpointPath(endpoint.path)}").`,
+    );
+  }
+
+  const countResult = countSchema.safeParse(endpoint.count);
+  if (!countResult.success) {
+    errors.push(`${label}: Invalid count (${endpoint.count}); must be a non-negative integer.`);
+  }
+
+  const latencyResult = latencyMsSchema.safeParse(endpoint.latencyMs);
+  if (!latencyResult.success) {
+    errors.push(
+      `${label}: Invalid latencyMs (${endpoint.latencyMs}); must be a non-negative integer.`,
+    );
+  }
+
+  const errorRateResult = Number.isFinite(endpoint.errorRate)
+    ? errorRateSchema.safeParse(endpoint.errorRate)
+    : undefined;
+  if (!errorRateResult || !errorRateResult.success) {
+    errors.push(
+      `${label}: Invalid errorRate (${endpoint.errorRate}); must be a finite number between 0 and 1.`,
+    );
+  }
+
+  if (endpoint.responseOverrideStatus !== null) {
+    const statusResult = responseStatusSchema.safeParse(endpoint.responseOverrideStatus);
+    if (!statusResult.success) {
+      errors.push(
+        `${label}: Invalid response override status (${endpoint.responseOverrideStatus}); must be an integer between 100 and 599.`,
+      );
+    }
+
+    if (context.missingOverrideBodyIds?.has(endpoint.id)) {
+      errors.push(
+        `${label}: Response override status ${endpoint.responseOverrideStatus} is set without a JSON response override body.`,
+      );
+    } else {
+      const bodyResult = jsonValueSchema.safeParse(endpoint.responseOverrideBody);
+      if (!bodyResult.success) {
+        errors.push(`${label}: Response override body is not valid JSON.`);
+      }
+    }
+  } else if (
+    context.orphanedOverrideBodyIds?.has(endpoint.id) ||
+    endpoint.responseOverrideBody !== null
+  ) {
+    errors.push(
+      `${label}: Response override body is persisted without a response override status.`,
+    );
+  }
+
+  const seenFieldNames = new Set<string>();
+  for (const field of endpoint.fields) {
+    const nameResult = fieldNameSchema.safeParse(field.name);
+    if (!nameResult.success) {
+      const detail = nameResult.error.issues.map((issue) => issue.message).join('; ');
+      errors.push(`${label}: Invalid field name "${field.name}" (${detail}).`);
+    }
+
+    if (seenFieldNames.has(field.name)) {
+      errors.push(`${label}: Duplicate field name "${field.name}".`);
+    }
+    seenFieldNames.add(field.name);
+
+    const typeResult = fieldTypeSchema.safeParse(field.fieldType);
+    if (!typeResult.success) {
+      errors.push(
+        `${label}: Field "${field.name}" has unsupported Field Type "${field.fieldType}".`,
+      );
+    }
+  }
+
+  return errors;
+}
 
 /**
  * Parses a single `<name>:<fieldType>` specification string.

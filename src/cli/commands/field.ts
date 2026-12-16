@@ -1,12 +1,7 @@
 import type { Command } from 'commander';
 import { MockForgeError } from '../../domain/errors.js';
 import { parseFieldSpec } from '../../domain/schemas.js';
-import {
-  isInteractiveSession,
-  promptEndpointPath,
-  promptFieldDefinition,
-  promptHttpMethod,
-} from '../prompts/cliPrompts.js';
+import { promptFieldDefinition, resolveEndpointTargetInputs } from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
 
 interface FieldAddOptions {
@@ -38,23 +33,16 @@ export function registerFieldCommands(program: Command, context: CliContext): vo
         options: FieldAddOptions,
         command: Command,
       ) => {
-        const interactive = isInteractiveSession(context, options.interactive);
-
-        const resolvedPath =
-          pathArg !== undefined
-            ? pathArg
-            : interactive
-              ? await promptEndpointPath(context.promptAdapter)
-              : undefined;
-
-        if (resolvedPath === undefined) {
-          throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
-        }
-
-        const resolvedMethod =
-          command.getOptionValueSource('method') === 'cli' || !interactive
-            ? options.method
-            : await promptHttpMethod(context.promptAdapter);
+        const {
+          interactive,
+          path: resolvedPath,
+          method: resolvedMethod,
+        } = await resolveEndpointTargetInputs(context, {
+          pathArg,
+          methodOption: options.method,
+          interactiveOption: options.interactive,
+          command,
+        });
 
         const field =
           fieldSpec !== undefined

@@ -23,6 +23,12 @@ import type { EndpointRepository } from './EndpointRepository.js';
 
 type EndpointWithFieldsRow = Endpoint & { fields: Field[] };
 
+const INCLUDE_ORDERED_FIELDS = {
+  fields: {
+    orderBy: { createdAt: 'asc' },
+  },
+} as const satisfies Prisma.EndpointInclude;
+
 function mapFieldRow(row: Field): FieldDefinition {
   return {
     id: row.id,
@@ -77,11 +83,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
             })),
           },
         },
-        include: {
-          fields: {
-            orderBy: { createdAt: 'asc' },
-          },
-        },
+        include: INCLUDE_ORDERED_FIELDS,
       });
 
       return mapEndpointRow(created);
@@ -179,11 +181,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
           },
         },
         data,
-        include: {
-          fields: {
-            orderBy: { createdAt: 'asc' },
-          },
-        },
+        include: INCLUDE_ORDERED_FIELDS,
       });
 
       return mapEndpointRow(updated);
@@ -236,11 +234,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
             },
           },
         },
-        include: {
-          fields: {
-            orderBy: { createdAt: 'asc' },
-          },
-        },
+        include: INCLUDE_ORDERED_FIELDS,
       });
 
       return mapEndpointRow(updated);
@@ -302,11 +296,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
             delete: { id: targetField.id },
           },
         },
-        include: {
-          fields: {
-            orderBy: { createdAt: 'asc' },
-          },
-        },
+        include: INCLUDE_ORDERED_FIELDS,
       });
 
       return mapEndpointRow(updated);
