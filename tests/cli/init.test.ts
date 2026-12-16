@@ -47,8 +47,9 @@ describe('CLI Program Seam — init', () => {
     const out = createBufferWriter();
     const err = createBufferWriter();
     const migrationCalls: MigrationRunnerOptions[] = [];
-    const migrationRunner = vi.fn(async (options: MigrationRunnerOptions) => {
+    const migrationRunner = vi.fn((options: MigrationRunnerOptions) => {
       migrationCalls.push(options);
+      return Promise.resolve();
     });
     const testDbUrl = getTestDatabaseUrl();
 
@@ -197,9 +198,7 @@ describe('CLI Program Seam — init', () => {
       envSource: {
         DATABASE_URL: getTestDatabaseUrl(),
       },
-      migrationRunner: async () => {
-        throw new Error('Migration P3009 failed');
-      },
+      migrationRunner: () => Promise.reject(new Error('Migration P3009 failed')),
     });
 
     expect(failingRunnerResult.exitCode).toBe(1);
