@@ -4,6 +4,7 @@
 [![Deploy Production](https://github.com/otterling3/mock-forge/actions/workflows/deploy-production.yml/badge.svg)](https://github.com/otterling3/mock-forge/actions/workflows/deploy-production.yml)
 [![Test Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/otterling3/mock-forge/badges/coverage.json)](https://github.com/otterling3/mock-forge/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/otterling3/mock-forge?include_prereleases)](https://github.com/otterling3/mock-forge/releases)
+[![Version](https://img.shields.io/github/package-json/v/otterling3/mock-forge)](package.json)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26.0.0-339933?logo=node.js&logoColor=white)](package.json)
 [![License](https://img.shields.io/github/license/otterling3/mock-forge)](LICENSE)
 [![Last Commit](https://img.shields.io/github/last-commit/otterling3/mock-forge)](https://github.com/otterling3/mock-forge/commits/main)
