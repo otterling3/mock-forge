@@ -17,6 +17,7 @@ import { registerGenerateCommand } from './commands/generate.js';
 import { registerInitCommand } from './commands/init.js';
 import { registerResponseCommands } from './commands/response.js';
 import { registerValidateCommand } from './commands/validate.js';
+import { InquirerPromptAdapter } from './prompts/PromptAdapter.js';
 import type {
   CliContext,
   CliDependencies,
@@ -96,6 +97,7 @@ function buildCliContext(
   const stdout: OutputWriter = deps.stdout ?? process.stdout;
   const stderr: OutputWriter = deps.stderr ?? process.stderr;
   const isInteractive = deps.isInteractive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const promptAdapter = deps.promptAdapter ?? new InquirerPromptAdapter();
   const cwd = deps.cwd ?? process.cwd();
 
   const validateEnv = (): Env => {
@@ -127,6 +129,7 @@ function buildCliContext(
     stdout,
     stderr,
     isInteractive,
+    promptAdapter,
     cwd,
     validateEnv,
     migrationRunner,
