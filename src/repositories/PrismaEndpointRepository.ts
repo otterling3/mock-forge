@@ -6,7 +6,9 @@ import {
 } from '../generated/prisma/client.js';
 import { MockForgeError } from '../domain/errors.js';
 import type {
+  ValidatedAddFieldInput,
   ValidatedCreateEndpointInput,
+  ValidatedRemoveFieldInput,
   ValidatedUpdateEndpointInput,
 } from '../domain/schemas.js';
 import type {
@@ -189,5 +191,99 @@ export class PrismaEndpointRepository implements EndpointRepository {
 
       throw error;
     }
+  }
+
+  public async addField(input: ValidatedAddFieldInput): Promise<EndpointDefinition> {
+    try {
+      const updated = await this.prisma.endpoint.update({
+        where: {
+          method_path: {
+            method: input.method,
+            path: input.path,
+          },
+        },
+        data: {
+          fields: {
+            create: {
+              name: input.field.name,
+              fieldType: input.field.fieldType,
+            },
+          },
+        },
+        include: {
+          fields: {
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      });
+
+      return mapEndpointRow(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new MockForgeError(
+            'DUPLICATE_FIELD',
+            `Field "${input.field.name}" already exists on endpoint ${input.method} ${input.path}`,
+            { cause: error },
+          );
+        }
+        if (error.code === 'P2025') {
+          throw new MockForgeError(
+            'ENDPOINT_NOT_FOUND',
+            `Endpoint ${input.method} ${input.path} not found`,
+            { cause: error },
+          );
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  public async removeField(input: ValidatedRemoveFieldInput): Promise<EndpointDefinition> {
+    return this.prisma.$transaction(async (tx) => {
+      const endpoint = await tx.endpoint.findUnique({
+        where: {
+          method_path: {
+            method: input.method,
+            path: input.path,
+          },
+        },
+        include: {
+          fields: true,
+        },
+      });
+
+      if (!endpoint) {
+        throw new MockForgeError(
+          'ENDPOINT_NOT_FOUND',
+          `Endpoint ${input.method} ${input.path} not found`,
+        );
+      }
+
+      const targetField = endpoint.fields.find((field) => field.name === input.fieldName);
+      if (!targetField) {
+        throw new MockForgeError(
+          'FIELD_NOT_FOUND',
+          `Field "${input.fieldName}" not found on endpoint ${input.method} ${input.path}`,
+        );
+      }
+
+      const updated = await tx.endpoint.update({
+        where: { id: endpoint.id },
+        data: {
+          fields: {
+            delete: { id: targetField.id },
+          },
+        },
+        include: {
+          fields: {
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      });
+
+      return mapEndpointRow(updated);
+    });
   }
 }

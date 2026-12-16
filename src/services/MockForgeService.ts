@@ -1,8 +1,10 @@
 import {
+  addFieldInputSchema,
   createEndpointInputSchema,
   endpointPathSchema,
   endpointTargetSchema,
   httpMethodSchema,
+  removeFieldInputSchema,
   updateEndpointInputSchema,
   type ValidatedEndpointTarget,
 } from '../domain/schemas.js';
@@ -36,13 +38,24 @@ export interface RemoveEndpointCommandInput {
   path: unknown;
 }
 
+export interface AddFieldCommandInput {
+  method?: unknown;
+  path: unknown;
+  field: unknown;
+}
+
+export interface RemoveFieldCommandInput {
+  method?: unknown;
+  path: unknown;
+  fieldName: unknown;
+}
+
 export interface GenerateDatasetFilter {
   endpoint?: unknown;
   method?: unknown;
 }
 
 export type GeneratedDataset = Record<string, MockRecord[]>;
-
 /**
  * Thin application facade coordinating Zod validation, repository persistence, record generation, and logging.
  */
@@ -98,6 +111,29 @@ export class MockForgeService {
       path: validated.path,
     });
     return validated;
+  }
+
+  public async addField(input: AddFieldCommandInput): Promise<EndpointDefinition> {
+    const validated = addFieldInputSchema.parse(input);
+    const updated = await this.repository.addField(validated);
+    this.logger.info('Added field to endpoint', {
+      method: updated.method,
+      path: updated.path,
+      field: validated.field.name,
+      fieldType: validated.field.fieldType,
+    });
+    return updated;
+  }
+
+  public async removeField(input: RemoveFieldCommandInput): Promise<EndpointDefinition> {
+    const validated = removeFieldInputSchema.parse(input);
+    const updated = await this.repository.removeField(validated);
+    this.logger.info('Removed field from endpoint', {
+      method: updated.method,
+      path: updated.path,
+      field: validated.fieldName,
+    });
+    return updated;
   }
 
   /**

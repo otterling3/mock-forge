@@ -189,6 +189,22 @@ export const updateEndpointInputSchema = z
 
 export type ValidatedUpdateEndpointInput = z.infer<typeof updateEndpointInputSchema>;
 
+export const addFieldInputSchema = z.object({
+  method: httpMethodSchema.default('GET'),
+  path: endpointPathSchema,
+  field: fieldInputSchema,
+});
+
+export type ValidatedAddFieldInput = z.infer<typeof addFieldInputSchema>;
+
+export const removeFieldInputSchema = z.object({
+  method: httpMethodSchema.default('GET'),
+  path: endpointPathSchema,
+  fieldName: fieldNameSchema,
+});
+
+export type ValidatedRemoveFieldInput = z.infer<typeof removeFieldInputSchema>;
+
 export const persistedFieldSchema = z.object({
   id: z.string().min(1),
   endpointId: z.string().min(1),
