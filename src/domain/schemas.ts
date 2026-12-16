@@ -138,6 +138,51 @@ export function parseJsonBody(rawJson: string): unknown {
   }
 }
 
+export const jsonValueSchema = z.json();
+
+export const responseBodyJsonSchema = z.string().transform((rawJson, ctx) => {
+  try {
+    return JSON.parse(rawJson) as z.infer<typeof jsonValueSchema>;
+  } catch {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Response override body must be valid JSON',
+    });
+    return z.NEVER;
+  }
+});
+
+export const setResponseOverrideInputSchema = z
+  .object({
+    method: httpMethodSchema.default('GET'),
+    path: endpointPathSchema,
+    status: responseStatusSchema.optional(),
+    body: jsonValueSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.status === undefined && data.body === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'At least one of --status or --body must be provided',
+      });
+    }
+  })
+  .transform((data) => ({
+    method: data.method,
+    path: data.path,
+    status: data.status ?? 200,
+    body: data.body !== undefined ? data.body : {},
+  }));
+
+export type ValidatedSetResponseOverrideInput = z.infer<typeof setResponseOverrideInputSchema>;
+
+export const clearResponseOverrideInputSchema = z.object({
+  method: httpMethodSchema.default('GET'),
+  path: endpointPathSchema,
+});
+
+export type ValidatedClearResponseOverrideInput = z.infer<typeof clearResponseOverrideInputSchema>;
+
 export const createEndpointInputSchema = z.object({
   method: httpMethodSchema.default('GET'),
   path: endpointPathSchema,

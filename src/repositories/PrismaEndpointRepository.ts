@@ -5,7 +5,11 @@ import {
   type PrismaClient,
 } from '../generated/prisma/client.js';
 import { MockForgeError } from '../domain/errors.js';
-import type { ValidatedCreateEndpointInput } from '../domain/schemas.js';
+import type {
+  ValidatedClearResponseOverrideInput,
+  ValidatedCreateEndpointInput,
+  ValidatedSetResponseOverrideInput,
+} from '../domain/schemas.js';
 import type {
   EndpointDefinition,
   FieldDefinition,
@@ -123,5 +127,59 @@ export class PrismaEndpointRepository implements EndpointRepository {
     });
 
     return row ? mapEndpointRow(row) : null;
+  }
+
+  public async setResponseOverride(
+    input: ValidatedSetResponseOverrideInput,
+  ): Promise<EndpointDefinition> {
+    return this.updateResponseOverride(input.method, input.path, {
+      responseOverrideStatus: input.status,
+      responseOverrideBody: input.body === null ? Prisma.JsonNull : input.body,
+    });
+  }
+
+  public async clearResponseOverride(
+    input: ValidatedClearResponseOverrideInput,
+  ): Promise<EndpointDefinition> {
+    return this.updateResponseOverride(input.method, input.path, {
+      responseOverrideStatus: null,
+      responseOverrideBody: Prisma.DbNull,
+    });
+  }
+
+  private async updateResponseOverride(
+    method: HttpMethod,
+    path: string,
+    data: {
+      responseOverrideStatus: number | null;
+      responseOverrideBody: Prisma.NullableJsonNullValueInput | Prisma.InputJsonValue;
+    },
+  ): Promise<EndpointDefinition> {
+    try {
+      const updated = await this.prisma.endpoint.update({
+        where: {
+          method_path: {
+            method,
+            path,
+          },
+        },
+        data,
+        include: {
+          fields: {
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      });
+
+      return mapEndpointRow(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} not found`, {
+          cause: error,
+        });
+      }
+
+      throw error;
+    }
   }
 }
