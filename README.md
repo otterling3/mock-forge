@@ -1,9 +1,14 @@
 # MockForge
 
 [![Tests](https://github.com/otterling3/mock-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/otterling3/mock-forge/actions/workflows/ci.yml)
+[![Deploy Production](https://github.com/otterling3/mock-forge/actions/workflows/deploy-production.yml/badge.svg)](https://github.com/otterling3/mock-forge/actions/workflows/deploy-production.yml)
 [![Test Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/otterling3/mock-forge/badges/coverage.json)](https://github.com/otterling3/mock-forge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/otterling3/mock-forge?include_prereleases)](https://github.com/otterling3/mock-forge/releases)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D26.0.0-339933?logo=node.js&logoColor=white)](package.json)
+[![License](https://img.shields.io/github/license/otterling3/mock-forge)](LICENSE)
 [![Last Commit](https://img.shields.io/github/last-commit/otterling3/mock-forge)](https://github.com/otterling3/mock-forge/commits/main)
 [![Contributors](https://img.shields.io/github/contributors/otterling3/mock-forge)](https://github.com/otterling3/mock-forge/graphs/contributors)
+[![Issues](https://img.shields.io/github/issues/otterling3/mock-forge)](https://github.com/otterling3/mock-forge/issues)
 
 MockForge is a CLI tool and local mock HTTP server generator backed by PostgreSQL. Define mocked **Endpoints** with strongly-typed **Fields**, simulate latency or **Fault Injection**, configure deterministic **Response Overrides**, export synthetic **Records** to JSON, and serve live dynamic mock responses with Fastify.
 
