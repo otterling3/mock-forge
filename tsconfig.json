@@ -22,6 +22,12 @@
     "sourceMap": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"],
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts",
+    "vitest.config.ts",
+    "prisma7.config.ts",
+    "tsup.config.ts"
+  ],
   "exclude": ["node_modules", "dist", "coverage"]
 }

@@ -1,0 +1,91 @@
+name: Deploy Preview
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    name: Test, Lint, and Build
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Publish Preview Image and Prerelease
+    needs: [verify]
+    runs-on: ubuntu-latest
+    environment: preview
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+
+      - name: Build bundled artifact
+        run: |
+          npm ci
+          npx prisma generate
+          npm run build
+          node dist/bin/mockforge.js --help
+          tar -czf "mockforge-preview-${GITHUB_SHA}.tar.gz" dist package.json package-lock.json prisma prisma7.config.ts
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=preview
+            type=raw,value=preview-${{ github.sha }}
+
+      - name: Build and push preview Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="preview-${SHORT_SHA}"
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          ASSET="mockforge-preview-${GITHUB_SHA}.tar.gz"
+          NOTES="Preview container images: \`ghcr.io/${REPO_LOWER}:preview\`, \`ghcr.io/${REPO_LOWER}:preview-${GITHUB_SHA}\`"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --prerelease --title "Preview ${TAG}" --notes "$NOTES"
+          else
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --generate-notes \
+              --title "Preview ${TAG}" \
+              --notes "$NOTES" \
+              "$ASSET"
+          fi

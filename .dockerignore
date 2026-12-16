@@ -1,0 +1,12 @@
+node_modules
+.git
+.github
+.agents
+dist
+coverage
+logs
+tests
+.env
+.env.*
+*.tsbuildinfo
+src/generated

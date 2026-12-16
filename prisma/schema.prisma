@@ -1,0 +1,41 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Endpoint {
+  id                     String   @id @default(uuid())
+  method                 String   @default("GET")
+  path                   String
+  count                  Int      @default(10)
+  latencyMs              Int      @default(0)
+  errorRate              Float    @default(0)
+  responseOverrideStatus Int?
+  responseOverrideBody   Json?
+  fields                 Field[]
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@unique([method, path])
+}
+
+model Field {
+  id         String   @id @default(uuid())
+  endpointId String
+  endpoint   Endpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+  name       String
+  fieldType  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([endpointId, name])
+}

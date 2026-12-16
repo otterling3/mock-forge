@@ -10,7 +10,7 @@ export interface LoggerOptions {
   rootDir?: string;
 }
 
-type PinoDestination = ReturnType<typeof pino.destination>
+type PinoDestination = ReturnType<typeof pino.destination>;
 
 export class Logger {
   private static instance: Logger | null = null;
@@ -40,8 +40,8 @@ export class Logger {
       ignore: 'pid,hostname',
       singleLine: true,
       customColors: 'debug:gray,info:white,warn:yellow,error:red',
-      messageFormat: '{msg}'
-    })
+      messageFormat: '{msg}',
+    });
 
     this.pino = pino(
       {
@@ -55,7 +55,7 @@ export class Logger {
       pino.multistream([
         { level, stream },
         { level, stream: this.fileDestination },
-      ])
+      ]),
     );
   }
 
@@ -83,7 +83,11 @@ export class Logger {
   }
 
   public close(): void {
-    this.fileDestination.flushSync?.();
+    try {
+      this.fileDestination.flushSync?.();
+    } catch {
+      // Destination may still be opening asynchronously; end() flushes once ready.
+    }
     this.fileDestination.end?.();
     Logger.instance = null;
   }
