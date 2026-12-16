@@ -1,4 +1,8 @@
-import type { ValidatedCreateEndpointInput } from '../domain/schemas.js';
+import type {
+  ValidatedAddFieldInput,
+  ValidatedCreateEndpointInput,
+  ValidatedRemoveFieldInput,
+} from '../domain/schemas.js';
 import type { EndpointDefinition, HttpMethod } from '../domain/types.js';
 
 /**
@@ -8,4 +12,6 @@ export interface EndpointRepository {
   create(input: ValidatedCreateEndpointInput): Promise<EndpointDefinition>;
   findAll(): Promise<EndpointDefinition[]>;
   findByMethodAndPath(method: HttpMethod, path: string): Promise<EndpointDefinition | null>;
+  addField(input: ValidatedAddFieldInput): Promise<EndpointDefinition>;
+  removeField(input: ValidatedRemoveFieldInput): Promise<EndpointDefinition>;
 }

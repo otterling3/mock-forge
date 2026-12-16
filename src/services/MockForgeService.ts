@@ -1,4 +1,8 @@
-import { createEndpointInputSchema } from '../domain/schemas.js';
+import {
+  addFieldInputSchema,
+  createEndpointInputSchema,
+  removeFieldInputSchema,
+} from '../domain/schemas.js';
 import type { EndpointDefinition } from '../domain/types.js';
 import { Logger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
@@ -12,6 +16,18 @@ export interface AddEndpointCommandInput {
   latencyMs?: unknown;
   errorRate?: unknown;
   fields: unknown;
+}
+
+export interface AddFieldCommandInput {
+  method?: unknown;
+  path: unknown;
+  field: unknown;
+}
+
+export interface RemoveFieldCommandInput {
+  method?: unknown;
+  path: unknown;
+  fieldName: unknown;
 }
 
 /**
@@ -43,5 +59,28 @@ export class MockForgeService {
     const endpoints = await this.repository.findAll();
     this.logger.debug('Listed endpoints', { count: endpoints.length });
     return endpoints;
+  }
+
+  public async addField(input: AddFieldCommandInput): Promise<EndpointDefinition> {
+    const validated = addFieldInputSchema.parse(input);
+    const updated = await this.repository.addField(validated);
+    this.logger.info('Added field to endpoint', {
+      method: updated.method,
+      path: updated.path,
+      field: validated.field.name,
+      fieldType: validated.field.fieldType,
+    });
+    return updated;
+  }
+
+  public async removeField(input: RemoveFieldCommandInput): Promise<EndpointDefinition> {
+    const validated = removeFieldInputSchema.parse(input);
+    const updated = await this.repository.removeField(validated);
+    this.logger.info('Removed field from endpoint', {
+      method: updated.method,
+      path: updated.path,
+      field: validated.fieldName,
+    });
+    return updated;
   }
 }
