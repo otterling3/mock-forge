@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import fsSync from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Command, CommanderError } from 'commander';
 import dotenv from 'dotenv';
 import { ZodError } from 'zod';
@@ -46,16 +48,64 @@ function resolveEnvFromCwd(cwd: string): Env {
   return parseEnv({ ...fileVars, ...process.env });
 }
 
+const moduleRequire = createRequire(import.meta.url);
+const PRISMA_CONFIG_FILES = ['prisma7.config.ts', 'prisma.config.ts'] as const;
+
+function hasPrismaConfig(dir: string): boolean {
+  return PRISMA_CONFIG_FILES.some((filename) => fsSync.existsSync(path.join(dir, filename)));
+}
+
+function resolvePrismaCliPath(): string {
+  try {
+    return moduleRequire.resolve('prisma/build/index.js');
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new MockForgeError(
+      'DATABASE_ERROR',
+      `Failed to locate Prisma CLI entrypoint ("prisma/build/index.js"): ${detail}`,
+      { cause: error },
+    );
+  }
+}
+
+function findPackageRootWithPrismaConfig(): string | undefined {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let depth = 0; depth < 6; depth += 1) {
+    if (hasPrismaConfig(dir)) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return undefined;
+}
+
+function resolveMigrationCwd(cwd: string): string {
+  if (hasPrismaConfig(cwd)) {
+    return cwd;
+  }
+  return findPackageRootWithPrismaConfig() ?? cwd;
+}
+
 const defaultMigrationRunner: MigrationRunner = async ({ cwd, databaseUrl }) => {
+  const prismaCliPath = resolvePrismaCliPath();
+  const migrationCwd = resolveMigrationCwd(cwd);
+
   await new Promise<void>((resolve, reject) => {
-    const child = spawn('npx', ['prisma', 'migrate', 'deploy'], {
-      cwd,
+    const child = spawn(process.execPath, [prismaCliPath, 'migrate', 'deploy'], {
+      cwd: migrationCwd,
       env: { ...process.env, DATABASE_URL: databaseUrl },
-      shell: process.platform === 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+    const stdoutChunks: string[] = [];
     const stderrChunks: string[] = [];
+    child.stdout.on('data', (chunk: Buffer | string) => {
+      stdoutChunks.push(chunk.toString());
+    });
     child.stderr.on('data', (chunk: Buffer | string) => {
       stderrChunks.push(chunk.toString());
     });
@@ -78,7 +128,7 @@ const defaultMigrationRunner: MigrationRunner = async ({ cwd, databaseUrl }) => 
         return;
       }
 
-      const detail = stderrChunks.join('').trim();
+      const detail = stderrChunks.join('').trim() || stdoutChunks.join('').trim();
       const suffix = detail.length > 0 ? `: ${detail}` : '';
       reject(
         new MockForgeError(
@@ -155,7 +205,7 @@ export function createCliProgram(
 
   program
     .description('MockForge CLI and local mock HTTP server generator')
-    .version('0.2.0')
+    .version('0.3.0')
     .exitOverride()
     .configureOutput({
       writeOut: (str) => context.stdout.write(str),

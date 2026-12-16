@@ -56,12 +56,22 @@ describe('Bundled CLI & Package Seam', () => {
   it('configures tsup build, bin entry, and emits dist/bin/mockforge.js with shebang and index declarations', async () => {
     const rawPkg = await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8');
     const pkg = JSON.parse(rawPkg) as {
+      version?: string;
       scripts?: Record<string, string>;
       bin?: Record<string, string>;
+      dependencies?: Record<string, string>;
     };
 
+    expect(pkg.version).toBe('0.3.0');
+    expect(pkg.dependencies?.['prisma']).toBeDefined();
     expect(pkg.scripts?.['build']).toBe('tsup');
     expect(pkg.bin?.['mockforge']).toBe('./dist/bin/mockforge.js');
+
+    const releaseScript = await fs.readFile(
+      path.join(repoRoot, 'scripts', 'package-release.mjs'),
+      'utf8',
+    );
+    expect(releaseScript).toContain("['-r', '-q', '-y'");
 
     const [binContent, indexContent, dtsContent] = await Promise.all([
       fs.readFile(binPath, 'utf8'),
@@ -74,7 +84,10 @@ describe('Bundled CLI & Package Seam', () => {
     expect(dtsContent.length).toBeGreaterThan(0);
   });
 
-  it('executes bundled CLI --help and lists all commands', async () => {
+  it('executes bundled CLI --version and --help', async () => {
+    const { stdout: versionOut } = await runBundledCli(['--version']);
+    expect(versionOut.trim()).toBe('0.3.0');
+
     const { stdout } = await runBundledCli(['--help']);
 
     expect(stdout).toContain('Usage: mockforge');
@@ -119,4 +132,25 @@ describe('Bundled CLI & Package Seam', () => {
     expect(listResult.stdout).toContain('GET');
     expect(listResult.stdout).toContain('/bundle-users');
   });
+
+  it('executes bundled CLI init from an empty directory without shell or .bin shim errors', async () => {
+    const testDbUrl = getTestDatabaseUrl();
+    const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-bundle-init-'));
+    tempDirs.push(tempCwd);
+
+    const { stdout, stderr } = await runBundledCli(['init'], {
+      cwd: tempCwd,
+      env: { DATABASE_URL: testDbUrl },
+    });
+
+    expect(stdout).toContain('MockForge project initialized successfully.');
+    expect(stderr).not.toContain('DEP0190');
+
+    const [envContent, composeContent] = await Promise.all([
+      fs.readFile(path.join(tempCwd, '.env'), 'utf8'),
+      fs.readFile(path.join(tempCwd, 'docker-compose.yml'), 'utf8'),
+    ]);
+    expect(envContent).toContain('DATABASE_URL=');
+    expect(composeContent).toContain('postgres:17-alpine');
+  }, 30_000);
 });

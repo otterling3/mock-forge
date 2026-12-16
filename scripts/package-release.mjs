@@ -71,7 +71,7 @@ function createZipArchive(stagingDir, outputZipPath) {
     return;
   }
 
-  runCommand('zip', ['-r', '-q', outputZipPath, '.'], { cwd: stagingDir });
+  runCommand('zip', ['-r', '-q', '-y', outputZipPath, '.'], { cwd: stagingDir });
 }
 
 /**
