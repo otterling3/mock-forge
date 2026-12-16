@@ -13,6 +13,17 @@ interface EndpointAddOptions {
   interactive?: boolean;
 }
 
+interface EndpointUpdateOptions {
+  method?: string;
+  count?: string;
+  latency?: string;
+  errorRate?: string;
+}
+
+interface EndpointRemoveOptions {
+  method?: string;
+}
+
 function formatEndpointSummary(endpoint: EndpointDefinition): string {
   const fieldsSummary =
     endpoint.fields.length > 0
@@ -35,7 +46,7 @@ function formatEndpointSummary(endpoint: EndpointDefinition): string {
 }
 
 /**
- * Registers the `endpoint` command group (`endpoint add`, `endpoint list`) on the CLI program.
+ * Registers the `endpoint` command group (`endpoint add`, `endpoint list`, `endpoint update`, `endpoint remove`) on the CLI program.
  */
 export function registerEndpointCommands(program: Command, context: CliContext): void {
   const endpointCommand = program.command('endpoint').description('Manage mock HTTP endpoints');
@@ -87,5 +98,39 @@ export function registerEndpointCommands(program: Command, context: CliContext):
       for (const endpoint of endpoints) {
         context.stdout.write(`${formatEndpointSummary(endpoint)}\n`);
       }
+    });
+
+  endpointCommand
+    .command('update <path>')
+    .description('Update settings on an existing mock endpoint')
+    .option('-m, --method <method>', 'HTTP method (GET, POST, PUT, PATCH, DELETE)', 'GET')
+    .option('-c, --count <n>', 'Number of synthetic records to generate')
+    .option('-l, --latency <ms>', 'Artificial latency in milliseconds')
+    .option('-e, --error-rate <rate>', 'Fault injection error rate between 0 and 1')
+    .action(async (pathArg: string, options: EndpointUpdateOptions) => {
+      const updated = await context.getService().updateEndpoint({
+        method: options.method,
+        path: pathArg,
+        count: options.count,
+        latencyMs: options.latency,
+        errorRate: options.errorRate,
+      });
+
+      context.stdout.write(
+        `Updated endpoint ${updated.method} ${updated.path} (count: ${updated.count}, latency: ${updated.latencyMs}ms, errorRate: ${updated.errorRate})\n`,
+      );
+    });
+
+  endpointCommand
+    .command('remove <path>')
+    .description('Remove an existing mock endpoint and its fields')
+    .option('-m, --method <method>', 'HTTP method (GET, POST, PUT, PATCH, DELETE)', 'GET')
+    .action(async (pathArg: string, options: EndpointRemoveOptions) => {
+      const removed = await context.getService().removeEndpoint({
+        method: options.method,
+        path: pathArg,
+      });
+
+      context.stdout.write(`Removed endpoint ${removed.method} ${removed.path}\n`);
     });
 }
