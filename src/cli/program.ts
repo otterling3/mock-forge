@@ -10,6 +10,7 @@ import { registerEndpointCommands } from './commands/endpoint.js';
 import { registerFieldCommands } from './commands/field.js';
 import { registerGenerateCommand } from './commands/generate.js';
 import { registerResponseCommands } from './commands/response.js';
+import { registerStartCommand, startMockServer } from './commands/start.js';
 import { InquirerPromptAdapter } from './prompts/PromptAdapter.js';
 import type {
   CliContext,
@@ -38,6 +39,7 @@ function buildCliContext(
   const isInteractive = deps.isInteractive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
   const promptAdapter = deps.promptAdapter ?? new InquirerPromptAdapter();
   const cwd = deps.cwd ?? process.cwd();
+  const serverStarter = deps.serverStarter ?? startMockServer;
 
   let resolvedService = deps.service;
 
@@ -58,6 +60,7 @@ function buildCliContext(
     isInteractive,
     promptAdapter,
     cwd,
+    serverStarter,
   };
 }
 
@@ -85,6 +88,7 @@ export function createCliProgram(
   registerFieldCommands(program, context);
   registerGenerateCommand(program, context);
   registerResponseCommands(program, context);
+  registerStartCommand(program, context);
 
   return program;
 }

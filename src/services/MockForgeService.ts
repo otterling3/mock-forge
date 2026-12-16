@@ -104,6 +104,10 @@ export class MockForgeService {
     return endpoints;
   }
 
+  public async findEndpoint(method: HttpMethod, path: string): Promise<EndpointDefinition | null> {
+    return this.repository.findByMethodAndPath(method, path);
+  }
+
   public async setResponseOverride(
     input: SetResponseOverrideCommandInput,
   ): Promise<EndpointDefinition> {

@@ -8,6 +8,16 @@ export interface OutputWriter {
   write(chunk: string): void;
 }
 
+export interface ServerStartOptions {
+  host: string;
+  port: number;
+  service: MockForgeService;
+  logger: CliLogger;
+  stdout: OutputWriter;
+}
+
+export type ServerStarter = (options: ServerStartOptions) => Promise<void>;
+
 /**
  * External boundary dependencies injected into the Commander CLI program seam.
  */
@@ -19,6 +29,7 @@ export interface CliDependencies {
   isInteractive?: boolean;
   promptAdapter?: PromptAdapter;
   cwd?: string;
+  serverStarter?: ServerStarter;
 }
 
 export interface CliRunResult {
@@ -36,4 +47,5 @@ export interface CliContext {
   isInteractive: boolean;
   promptAdapter: PromptAdapter;
   cwd: string;
+  serverStarter: ServerStarter;
 }
