@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - dev
+  workflow_call:
 
 permissions:
   contents: read
@@ -70,10 +71,25 @@ jobs:
         run: npm run build
 
       - name: Smoke test bundled CLI
-        run: node dist/bin/mockforge.js --help
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mockforge_test?schema=public
+        run: |
+          node dist/bin/mockforge.js --help
+          node dist/bin/mockforge.js validate
+          node dist/bin/mockforge.js endpoint list
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verify Docker image build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
 
       - name: Upload coverage summary
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.workflow == 'Tests' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-summary
@@ -83,7 +99,7 @@ jobs:
   badges:
     name: Update Coverage Badge
     needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.workflow == 'Tests' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

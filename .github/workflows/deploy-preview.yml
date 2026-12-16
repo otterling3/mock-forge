@@ -4,14 +4,20 @@ on:
   push:
     branches:
       - dev
+  workflow_dispatch:
 
 permissions:
   contents: write
   packages: write
 
 jobs:
+  verify:
+    name: Test, Lint, and Build
+    uses: ./.github/workflows/ci.yml
+
   deploy:
     name: Publish Preview Image and Prerelease
+    needs: [verify]
     runs-on: ubuntu-latest
     environment: preview
 
@@ -30,6 +36,7 @@ jobs:
           npm ci
           npx prisma generate
           npm run build
+          node dist/bin/mockforge.js --help
           tar -czf "mockforge-preview-${GITHUB_SHA}.tar.gz" dist package.json package-lock.json prisma prisma7.config.ts
 
       - name: Set up Docker Buildx
@@ -68,10 +75,17 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           TAG="preview-${SHORT_SHA}"
           REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
-          gh release delete "$TAG" --yes >/dev/null 2>&1 || true
-          gh release create "$TAG" \
-            --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "Preview ${TAG}" \
-            --notes "Preview container images: \`ghcr.io/${REPO_LOWER}:preview\`, \`ghcr.io/${REPO_LOWER}:preview-${GITHUB_SHA}\`" \
-            "mockforge-preview-${GITHUB_SHA}.tar.gz"
+          ASSET="mockforge-preview-${GITHUB_SHA}.tar.gz"
+          NOTES="Preview container images: \`ghcr.io/${REPO_LOWER}:preview\`, \`ghcr.io/${REPO_LOWER}:preview-${GITHUB_SHA}\`"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --prerelease --title "Preview ${TAG}" --notes "$NOTES"
+          else
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --generate-notes \
+              --title "Preview ${TAG}" \
+              --notes "$NOTES" \
+              "$ASSET"
+          fi

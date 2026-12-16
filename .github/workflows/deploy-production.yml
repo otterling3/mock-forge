@@ -16,8 +16,14 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    name: Test, Lint, and Build
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
   deploy:
     name: Publish Production Image and Release
+    needs: [verify]
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -54,6 +60,7 @@ jobs:
           npm ci
           npx prisma generate
           npm run build
+          node dist/bin/mockforge.js --help
           tar -czf "mockforge-${{ steps.version.outputs.tag }}.tar.gz" dist package.json package-lock.json prisma prisma7.config.ts
 
       - name: Set up Docker Buildx
@@ -101,6 +108,7 @@ jobs:
           else
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
+              --generate-notes \
               --title "MockForge ${TAG}" \
               --notes "$NOTES" \
               "$ASSET"
