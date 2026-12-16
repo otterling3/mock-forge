@@ -15,6 +15,13 @@ MockForge is a CLI tool and local mock HTTP server generator backed by PostgreSQ
 
 ## Quick Start
 
+### Release Bundle (Requires Node.js >= 26)
+
+Download `mockforge-<version>.zip` from [GitHub Releases](https://github.com/otterling3/mock-forge/releases), extract it, and run directly without installing dependencies:
+
+- **Windows**: `.\mockforge.cmd --help`
+- **macOS / Linux**: `./mockforge --help`
+
 ### Local CLI
 
 ```bash

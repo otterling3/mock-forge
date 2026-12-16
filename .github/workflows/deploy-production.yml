@@ -60,8 +60,12 @@ jobs:
           npm ci
           npx prisma generate
           npm run build
-          node dist/bin/mockforge.js --help
-          tar -czf "mockforge-${{ steps.version.outputs.tag }}.tar.gz" dist package.json package-lock.json prisma prisma7.config.ts
+          ASSET="mockforge-${{ steps.version.outputs.tag }}.zip"
+          node scripts/package-release.mjs "$ASSET"
+          rm -rf /tmp/verify-zip
+          unzip -q "$ASSET" -d /tmp/verify-zip
+          /tmp/verify-zip/mockforge --help
+          rm -rf /tmp/verify-zip
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -100,8 +104,20 @@ jobs:
           TAG="${{ steps.version.outputs.tag }}"
           SEMVER="${{ steps.version.outputs.semver }}"
           REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
-          ASSET="mockforge-${TAG}.tar.gz"
-          NOTES="Production release ${TAG}. Container images: \`ghcr.io/${REPO_LOWER}:${SEMVER}\`, \`ghcr.io/${REPO_LOWER}:${TAG}\`, \`ghcr.io/${REPO_LOWER}:latest\`."
+          ASSET="mockforge-${TAG}.zip"
+          NOTES=$(cat <<EOF
+          Production release ${TAG}.
+
+          ### Quick Run (Requires Node.js >= 26)
+          1. Download and extract \`${ASSET}\`.
+          2. Run \`.\\mockforge.cmd --help\` (Windows) or \`./mockforge --help\` (macOS/Linux).
+
+          ### Container Images
+          - \`ghcr.io/${REPO_LOWER}:${SEMVER}\`
+          - \`ghcr.io/${REPO_LOWER}:${TAG}\`
+          - \`ghcr.io/${REPO_LOWER}:latest\`
+          EOF
+          )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --title "MockForge ${TAG}" --notes "$NOTES"

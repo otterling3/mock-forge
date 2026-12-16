@@ -37,6 +37,8 @@ describe('GitHub Actions CI/CD workflows', () => {
     expect(preview).toContain('environment: preview');
     expect(preview).toContain('${{ secrets.GITHUB_TOKEN }}');
     expect(preview).toContain('ghcr.io/${{ github.repository }}');
+    expect(preview).toContain('scripts/package-release.mjs');
+    expect(preview).toContain('.zip');
     expect(preview).toContain('--prerelease');
     expect(preview).toContain('gh release create "$TAG"');
   });
@@ -51,6 +53,8 @@ describe('GitHub Actions CI/CD workflows', () => {
     expect(production).toContain('environment: production');
     expect(production).toContain('${{ secrets.GITHUB_TOKEN }}');
     expect(production).toContain('ghcr.io/${{ github.repository }}');
+    expect(production).toContain('scripts/package-release.mjs');
+    expect(production).toContain('.zip');
     expect(production).toContain('gh release create "$TAG"');
   });
 });

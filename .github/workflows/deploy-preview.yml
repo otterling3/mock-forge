@@ -36,8 +36,12 @@ jobs:
           npm ci
           npx prisma generate
           npm run build
-          node dist/bin/mockforge.js --help
-          tar -czf "mockforge-preview-${GITHUB_SHA}.tar.gz" dist package.json package-lock.json prisma prisma7.config.ts
+          ASSET="mockforge-preview-${GITHUB_SHA}.zip"
+          node scripts/package-release.mjs "$ASSET"
+          rm -rf /tmp/verify-zip
+          unzip -q "$ASSET" -d /tmp/verify-zip
+          /tmp/verify-zip/mockforge --help
+          rm -rf /tmp/verify-zip
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -75,8 +79,8 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           TAG="preview-${SHORT_SHA}"
           REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
-          ASSET="mockforge-preview-${GITHUB_SHA}.tar.gz"
-          NOTES="Preview container images: \`ghcr.io/${REPO_LOWER}:preview\`, \`ghcr.io/${REPO_LOWER}:preview-${GITHUB_SHA}\`"
+          ASSET="mockforge-preview-${GITHUB_SHA}.zip"
+          NOTES="Preview bundle \`${ASSET}\` (extract and run \`mockforge.cmd --help\` on Windows or \`./mockforge --help\` on macOS/Linux with Node >= 26). Container images: \`ghcr.io/${REPO_LOWER}:preview\`, \`ghcr.io/${REPO_LOWER}:preview-${GITHUB_SHA}\`"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --prerelease --title "Preview ${TAG}" --notes "$NOTES"
