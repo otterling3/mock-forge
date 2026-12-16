@@ -1,3 +1,4 @@
+import type { Env } from '../config/env.js';
 import type { Logger } from '../logging/Logger.js';
 import type { MockForgeService } from '../services/MockForgeService.js';
 
@@ -6,6 +7,13 @@ export type CliLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 export interface OutputWriter {
   write(chunk: string): void;
 }
+
+export interface MigrationRunnerOptions {
+  cwd: string;
+  databaseUrl: string;
+}
+
+export type MigrationRunner = (options: MigrationRunnerOptions) => Promise<void>;
 
 /**
  * External boundary dependencies injected into the Commander CLI program seam.
@@ -17,6 +25,9 @@ export interface CliDependencies {
   stderr?: OutputWriter;
   isInteractive?: boolean;
   cwd?: string;
+  envSource?: Record<string, string | undefined>;
+  validateEnv?: () => Env;
+  migrationRunner?: MigrationRunner;
 }
 
 export interface CliRunResult {
@@ -33,4 +44,6 @@ export interface CliContext {
   stderr: OutputWriter;
   isInteractive: boolean;
   cwd: string;
+  validateEnv(): Env;
+  migrationRunner: MigrationRunner;
 }
