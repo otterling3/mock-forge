@@ -1,7 +1,14 @@
 import type { Command } from 'commander';
 import { MockForgeError } from '../../domain/errors.js';
-import { parseFieldSpecs } from '../../domain/schemas.js';
+import { countSchema, parseFieldSpecs } from '../../domain/schemas.js';
 import type { EndpointDefinition } from '../../domain/types.js';
+import {
+  isInteractiveSession,
+  promptEndpointFields,
+  promptEndpointPath,
+  promptHttpMethod,
+  zodPromptValidator,
+} from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
 
 interface EndpointAddOptions {
@@ -60,16 +67,45 @@ export function registerEndpointCommands(program: Command, context: CliContext):
     .option('-l, --latency <ms>', 'Artificial latency in milliseconds', '0')
     .option('-e, --error-rate <rate>', 'Fault injection error rate between 0 and 1', '0')
     .option('--no-interactive', 'Disable interactive prompts')
-    .action(async (pathArg: string | undefined, options: EndpointAddOptions) => {
-      if (pathArg === undefined) {
+    .action(async (pathArg: string | undefined, options: EndpointAddOptions, command: Command) => {
+      const interactive = isInteractiveSession(context, options.interactive);
+
+      const resolvedPath =
+        pathArg !== undefined
+          ? pathArg
+          : interactive
+            ? await promptEndpointPath(context.promptAdapter)
+            : undefined;
+
+      if (resolvedPath === undefined) {
         throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
       }
 
-      const fields = options.fields !== undefined ? parseFieldSpecs(options.fields) : [];
+      const resolvedMethod =
+        command.getOptionValueSource('method') === 'cli' || !interactive
+          ? options.method
+          : await promptHttpMethod(context.promptAdapter);
+
+      const resolvedCount =
+        command.getOptionValueSource('count') === 'cli' || !interactive
+          ? options.count
+          : await context.promptAdapter.input({
+              message: 'Number of records to generate:',
+              default: '10',
+              validate: zodPromptValidator(countSchema),
+            });
+
+      const fields =
+        options.fields !== undefined
+          ? parseFieldSpecs(options.fields)
+          : interactive
+            ? await promptEndpointFields(context.promptAdapter)
+            : [];
+
       const created = await context.getService().addEndpoint({
-        method: options.method,
-        path: pathArg,
-        count: options.count,
+        method: resolvedMethod,
+        path: resolvedPath,
+        count: resolvedCount,
         latencyMs: options.latency,
         errorRate: options.errorRate,
         fields,

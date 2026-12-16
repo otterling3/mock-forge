@@ -1,5 +1,6 @@
 import type { Logger } from '../logging/Logger.js';
 import type { MockForgeService } from '../services/MockForgeService.js';
+import type { PromptAdapter } from './prompts/PromptAdapter.js';
 
 export type CliLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 
@@ -26,6 +27,7 @@ export interface CliDependencies {
   stdout?: OutputWriter;
   stderr?: OutputWriter;
   isInteractive?: boolean;
+  promptAdapter?: PromptAdapter;
   cwd?: string;
   serverStarter?: ServerStarter;
 }
@@ -43,6 +45,7 @@ export interface CliContext {
   stdout: OutputWriter;
   stderr: OutputWriter;
   isInteractive: boolean;
+  promptAdapter: PromptAdapter;
   cwd: string;
   serverStarter: ServerStarter;
 }
