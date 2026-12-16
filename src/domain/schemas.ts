@@ -164,6 +164,31 @@ export const createEndpointInputSchema = z.object({
 
 export type ValidatedCreateEndpointInput = z.infer<typeof createEndpointInputSchema>;
 
+export const endpointTargetSchema = z.object({
+  method: httpMethodSchema.default('GET'),
+  path: endpointPathSchema,
+});
+
+export type ValidatedEndpointTarget = z.infer<typeof endpointTargetSchema>;
+
+export const updateEndpointInputSchema = z
+  .object({
+    method: httpMethodSchema.default('GET'),
+    path: endpointPathSchema,
+    count: countSchema.optional(),
+    latencyMs: latencyMsSchema.optional(),
+    errorRate: errorRateSchema.optional(),
+  })
+  .refine(
+    (data) =>
+      data.count !== undefined || data.latencyMs !== undefined || data.errorRate !== undefined,
+    {
+      message: 'At least one setting (--count, --latency, or --error-rate) must be provided',
+    },
+  );
+
+export type ValidatedUpdateEndpointInput = z.infer<typeof updateEndpointInputSchema>;
+
 export const persistedFieldSchema = z.object({
   id: z.string().min(1),
   endpointId: z.string().min(1),
