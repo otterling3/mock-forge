@@ -1,6 +1,12 @@
 import type { Command } from 'commander';
 import { MockForgeError } from '../../domain/errors.js';
-import { responseBodyJsonSchema } from '../../domain/schemas.js';
+import { responseBodyJsonSchema, responseStatusSchema } from '../../domain/schemas.js';
+import {
+  isInteractiveSession,
+  promptEndpointPath,
+  promptHttpMethod,
+  zodPromptValidator,
+} from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
 
 interface ResponseSetOptions {
@@ -29,18 +35,53 @@ export function registerResponseCommands(program: Command, context: CliContext):
     .option('-s, --status <code>', 'HTTP response status code (100-599)')
     .option('-b, --body <json>', 'JSON response body')
     .option('--no-interactive', 'Disable interactive prompts')
-    .action(async (pathArg: string | undefined, options: ResponseSetOptions) => {
-      if (pathArg === undefined) {
+    .action(async (pathArg: string | undefined, options: ResponseSetOptions, command: Command) => {
+      const interactive = isInteractiveSession(context, options.interactive);
+
+      const resolvedPath =
+        pathArg !== undefined
+          ? pathArg
+          : interactive
+            ? await promptEndpointPath(context.promptAdapter)
+            : undefined;
+
+      if (resolvedPath === undefined) {
         throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
       }
 
-      const parsedBody =
-        options.body !== undefined ? responseBodyJsonSchema.parse(options.body) : undefined;
+      const resolvedMethod =
+        command.getOptionValueSource('method') === 'cli' || !interactive
+          ? options.method
+          : await promptHttpMethod(context.promptAdapter);
+
+      const resolvedStatus =
+        options.status !== undefined
+          ? options.status
+          : interactive
+            ? await context.promptAdapter.input({
+                message: 'Response HTTP status code (100-599):',
+                default: '200',
+                validate: zodPromptValidator(responseStatusSchema),
+              })
+            : undefined;
+
+      const rawBody =
+        options.body !== undefined
+          ? options.body
+          : interactive
+            ? await context.promptAdapter.input({
+                message: 'JSON response body:',
+                default: '{}',
+                validate: zodPromptValidator(responseBodyJsonSchema),
+              })
+            : undefined;
+
+      const parsedBody = rawBody !== undefined ? responseBodyJsonSchema.parse(rawBody) : undefined;
 
       const updated = await context.getService().setResponseOverride({
-        method: options.method,
-        path: pathArg,
-        status: options.status,
+        method: resolvedMethod,
+        path: resolvedPath,
+        status: resolvedStatus,
         body: parsedBody,
       });
 
