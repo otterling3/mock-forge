@@ -1,5 +1,10 @@
+import { spawn } from 'node:child_process';
+import fsSync from 'node:fs';
+import path from 'node:path';
 import { Command, CommanderError } from 'commander';
+import dotenv from 'dotenv';
 import { ZodError } from 'zod';
+import { parseEnv, type Env } from '../config/env.js';
 import { createPrismaClient, getPrismaClient } from '../database/prisma.js';
 import { MockForgeError } from '../domain/errors.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -9,14 +14,17 @@ import { MockForgeService } from '../services/MockForgeService.js';
 import { registerEndpointCommands } from './commands/endpoint.js';
 import { registerFieldCommands } from './commands/field.js';
 import { registerGenerateCommand } from './commands/generate.js';
+import { registerInitCommand } from './commands/init.js';
 import { registerResponseCommands } from './commands/response.js';
 import { registerStartCommand, startMockServer } from './commands/start.js';
+import { registerValidateCommand } from './commands/validate.js';
 import { InquirerPromptAdapter } from './prompts/PromptAdapter.js';
 import type {
   CliContext,
   CliDependencies,
   CliLogger,
   CliRunResult,
+  MigrationRunner,
   OutputWriter,
 } from './types.js';
 
@@ -29,6 +37,59 @@ function formatZodError(error: ZodError): string {
     .join('; ');
 }
 
+function resolveEnvFromCwd(cwd: string): Env {
+  const envPath = path.join(cwd, '.env');
+  const fileVars = fsSync.existsSync(envPath)
+    ? dotenv.parse(fsSync.readFileSync(envPath, 'utf8'))
+    : {};
+
+  return parseEnv({ ...fileVars, ...process.env });
+}
+
+const defaultMigrationRunner: MigrationRunner = async ({ cwd, databaseUrl }) => {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn('npx', ['prisma', 'migrate', 'deploy'], {
+      cwd,
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const stderrChunks: string[] = [];
+    child.stderr.on('data', (chunk: Buffer | string) => {
+      stderrChunks.push(chunk.toString());
+    });
+
+    child.on('error', (error) => {
+      reject(
+        new MockForgeError(
+          'DATABASE_ERROR',
+          `Failed to execute Prisma migrations: ${error.message}`,
+          {
+            cause: error,
+          },
+        ),
+      );
+    });
+
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+
+      const detail = stderrChunks.join('').trim();
+      const suffix = detail.length > 0 ? `: ${detail}` : '';
+      reject(
+        new MockForgeError(
+          'DATABASE_ERROR',
+          `Prisma migrate deploy failed with exit code ${code ?? 'unknown'}${suffix}`,
+        ),
+      );
+    });
+  });
+};
+
 function buildCliContext(
   deps: CliDependencies,
   onOwnedPrismaClient?: (client: PrismaClient) => void,
@@ -40,6 +101,18 @@ function buildCliContext(
   const promptAdapter = deps.promptAdapter ?? new InquirerPromptAdapter();
   const cwd = deps.cwd ?? process.cwd();
   const serverStarter = deps.serverStarter ?? startMockServer;
+
+  const validateEnv = (): Env => {
+    if (deps.validateEnv) {
+      return deps.validateEnv();
+    }
+    if (deps.envSource) {
+      return parseEnv(deps.envSource);
+    }
+    return resolveEnvFromCwd(cwd);
+  };
+
+  const migrationRunner = deps.migrationRunner ?? defaultMigrationRunner;
 
   let resolvedService = deps.service;
 
@@ -61,6 +134,8 @@ function buildCliContext(
     promptAdapter,
     cwd,
     serverStarter,
+    validateEnv,
+    migrationRunner,
   };
 }
 
@@ -84,6 +159,8 @@ export function createCliProgram(
     })
     .showHelpAfterError('(add --help for additional information)');
 
+  registerInitCommand(program, context);
+  registerValidateCommand(program, context);
   registerEndpointCommands(program, context);
   registerFieldCommands(program, context);
   registerGenerateCommand(program, context);
