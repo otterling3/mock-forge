@@ -1,10 +1,14 @@
 import {
   createEndpointInputSchema,
+  endpointPathSchema,
   endpointTargetSchema,
+  httpMethodSchema,
   updateEndpointInputSchema,
   type ValidatedEndpointTarget,
 } from '../domain/schemas.js';
-import type { EndpointDefinition } from '../domain/types.js';
+import { MockForgeError } from '../domain/errors.js';
+import type { EndpointDefinition, HttpMethod, MockRecord } from '../domain/types.js';
+import { FieldGeneratorRegistry } from '../generators/FieldGeneratorRegistry.js';
 import { Logger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
 
@@ -32,17 +36,27 @@ export interface RemoveEndpointCommandInput {
   path: unknown;
 }
 
+export interface GenerateDatasetFilter {
+  endpoint?: unknown;
+  method?: unknown;
+}
+
+export type GeneratedDataset = Record<string, MockRecord[]>;
+
 /**
- * Thin application facade coordinating Zod validation, repository persistence, and logging.
+ * Thin application facade coordinating Zod validation, repository persistence, record generation, and logging.
  */
 export class MockForgeService {
   private readonly logger: ServiceLogger;
+  private readonly generatorRegistry: FieldGeneratorRegistry;
 
   public constructor(
     private readonly repository: EndpointRepository,
     logger?: ServiceLogger,
+    generatorRegistry?: FieldGeneratorRegistry,
   ) {
     this.logger = logger ?? Logger.getInstance();
+    this.generatorRegistry = generatorRegistry ?? new FieldGeneratorRegistry();
   }
 
   public async addEndpoint(input: AddEndpointCommandInput): Promise<EndpointDefinition> {
@@ -84,5 +98,76 @@ export class MockForgeService {
       path: validated.path,
     });
     return validated;
+  }
+
+  /**
+   * Synthesizes `count` fresh Records for an Endpoint, ignoring Response Overrides and Fault Injection.
+   */
+  public generateRecordsForEndpoint(endpoint: EndpointDefinition): MockRecord[] {
+    if (endpoint.fields.length === 0) {
+      this.logger.warn('Endpoint has no fields; generating empty records', {
+        method: endpoint.method,
+        path: endpoint.path,
+        count: endpoint.count,
+      });
+    }
+
+    return this.generatorRegistry.generateRecords(endpoint.fields, endpoint.count);
+  }
+
+  /**
+   * Synthesizes a dataset keyed by `"<METHOD> <path>"` for all or filtered Endpoints.
+   */
+  public async generateDataset(filter: GenerateDatasetFilter = {}): Promise<GeneratedDataset> {
+    const normalizedPath =
+      filter.endpoint !== undefined ? endpointPathSchema.parse(filter.endpoint) : undefined;
+    const normalizedMethod: HttpMethod | undefined =
+      filter.method !== undefined ? httpMethodSchema.parse(filter.method) : undefined;
+
+    const endpoints = await this.resolveEndpointsForDataset(normalizedPath, normalizedMethod);
+
+    const dataset: GeneratedDataset = {};
+    for (const endpoint of endpoints) {
+      dataset[`${endpoint.method} ${endpoint.path}`] = this.generateRecordsForEndpoint(endpoint);
+    }
+
+    this.logger.info('Generated synthetic dataset', {
+      endpointCount: endpoints.length,
+    });
+
+    return dataset;
+  }
+
+  private async resolveEndpointsForDataset(
+    path?: string,
+    method?: HttpMethod,
+  ): Promise<EndpointDefinition[]> {
+    if (path !== undefined && method !== undefined) {
+      const match = await this.repository.findByMethodAndPath(method, path);
+      if (!match) {
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} not found`);
+      }
+      return [match];
+    }
+
+    const all = await this.repository.findAll();
+
+    if (path !== undefined) {
+      const matches = all.filter((endpoint) => endpoint.path === path);
+      if (matches.length === 0) {
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${path} not found`);
+      }
+      return matches;
+    }
+
+    if (method !== undefined) {
+      const matches = all.filter((endpoint) => endpoint.method === method);
+      if (matches.length === 0) {
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint with method ${method} not found`);
+      }
+      return matches;
+    }
+
+    return all;
   }
 }

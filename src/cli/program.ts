@@ -7,6 +7,7 @@ import { Logger } from '../logging/Logger.js';
 import { PrismaEndpointRepository } from '../repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../services/MockForgeService.js';
 import { registerEndpointCommands } from './commands/endpoint.js';
+import { registerGenerateCommand } from './commands/generate.js';
 import type {
   CliContext,
   CliDependencies,
@@ -76,6 +77,7 @@ export function createCliProgram(
     .showHelpAfterError('(add --help for additional information)');
 
   registerEndpointCommands(program, context);
+  registerGenerateCommand(program, context);
 
   return program;
 }
