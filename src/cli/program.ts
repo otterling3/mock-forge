@@ -9,6 +9,7 @@ import { MockForgeService } from '../services/MockForgeService.js';
 import { registerEndpointCommands } from './commands/endpoint.js';
 import { registerFieldCommands } from './commands/field.js';
 import { registerGenerateCommand } from './commands/generate.js';
+import { registerResponseCommands } from './commands/response.js';
 import type {
   CliContext,
   CliDependencies,
@@ -80,6 +81,7 @@ export function createCliProgram(
   registerEndpointCommands(program, context);
   registerFieldCommands(program, context);
   registerGenerateCommand(program, context);
+  registerResponseCommands(program, context);
 
   return program;
 }

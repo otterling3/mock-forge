@@ -7,8 +7,10 @@ import {
 import { MockForgeError } from '../domain/errors.js';
 import type {
   ValidatedAddFieldInput,
+  ValidatedClearResponseOverrideInput,
   ValidatedCreateEndpointInput,
   ValidatedRemoveFieldInput,
+  ValidatedSetResponseOverrideInput,
   ValidatedUpdateEndpointInput,
 } from '../domain/schemas.js';
 import type {
@@ -130,6 +132,24 @@ export class PrismaEndpointRepository implements EndpointRepository {
     return row ? mapEndpointRow(row) : null;
   }
 
+  public async setResponseOverride(
+    input: ValidatedSetResponseOverrideInput,
+  ): Promise<EndpointDefinition> {
+    return this.updateEndpointByMethodAndPath(input.method, input.path, {
+      responseOverrideStatus: input.status,
+      responseOverrideBody: input.body === null ? Prisma.JsonNull : input.body,
+    });
+  }
+
+  public async clearResponseOverride(
+    input: ValidatedClearResponseOverrideInput,
+  ): Promise<EndpointDefinition> {
+    return this.updateEndpointByMethodAndPath(input.method, input.path, {
+      responseOverrideStatus: null,
+      responseOverrideBody: Prisma.DbNull,
+    });
+  }
+
   public async update(input: ValidatedUpdateEndpointInput): Promise<EndpointDefinition> {
     const data: Prisma.EndpointUpdateInput = {};
     if (input.count !== undefined) {
@@ -142,12 +162,20 @@ export class PrismaEndpointRepository implements EndpointRepository {
       data.errorRate = input.errorRate;
     }
 
+    return this.updateEndpointByMethodAndPath(input.method, input.path, data);
+  }
+
+  private async updateEndpointByMethodAndPath(
+    method: HttpMethod,
+    path: string,
+    data: Prisma.EndpointUpdateInput,
+  ): Promise<EndpointDefinition> {
     try {
       const updated = await this.prisma.endpoint.update({
         where: {
           method_path: {
-            method: input.method,
-            path: input.path,
+            method,
+            path,
           },
         },
         data,
@@ -161,11 +189,9 @@ export class PrismaEndpointRepository implements EndpointRepository {
       return mapEndpointRow(updated);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new MockForgeError(
-          'ENDPOINT_NOT_FOUND',
-          `Endpoint ${input.method} ${input.path} was not found`,
-          { cause: error },
-        );
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} was not found`, {
+          cause: error,
+        });
       }
 
       throw error;

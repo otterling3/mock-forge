@@ -1,10 +1,12 @@
 import {
   addFieldInputSchema,
+  clearResponseOverrideInputSchema,
   createEndpointInputSchema,
   endpointPathSchema,
   endpointTargetSchema,
   httpMethodSchema,
   removeFieldInputSchema,
+  setResponseOverrideInputSchema,
   updateEndpointInputSchema,
   type ValidatedEndpointTarget,
 } from '../domain/schemas.js';
@@ -23,6 +25,18 @@ export interface AddEndpointCommandInput {
   latencyMs?: unknown;
   errorRate?: unknown;
   fields: unknown;
+}
+
+export interface SetResponseOverrideCommandInput {
+  method?: unknown;
+  path: unknown;
+  status?: unknown;
+  body?: unknown;
+}
+
+export interface ClearResponseOverrideCommandInput {
+  method?: unknown;
+  path: unknown;
 }
 
 export interface UpdateEndpointCommandInput {
@@ -88,6 +102,31 @@ export class MockForgeService {
     const endpoints = await this.repository.findAll();
     this.logger.debug('Listed endpoints', { count: endpoints.length });
     return endpoints;
+  }
+
+  public async setResponseOverride(
+    input: SetResponseOverrideCommandInput,
+  ): Promise<EndpointDefinition> {
+    const validated = setResponseOverrideInputSchema.parse(input);
+    const updated = await this.repository.setResponseOverride(validated);
+    this.logger.info('Set response override', {
+      method: updated.method,
+      path: updated.path,
+      status: updated.responseOverride?.status,
+    });
+    return updated;
+  }
+
+  public async clearResponseOverride(
+    input: ClearResponseOverrideCommandInput,
+  ): Promise<EndpointDefinition> {
+    const validated = clearResponseOverrideInputSchema.parse(input);
+    const updated = await this.repository.clearResponseOverride(validated);
+    this.logger.info('Cleared response override', {
+      method: updated.method,
+      path: updated.path,
+    });
+    return updated;
   }
 
   public async updateEndpoint(input: UpdateEndpointCommandInput): Promise<EndpointDefinition> {
