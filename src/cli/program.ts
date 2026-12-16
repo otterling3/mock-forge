@@ -118,7 +118,11 @@ function buildCliContext(
 
   const getService = (): MockForgeService => {
     if (!resolvedService) {
-      const prisma = onOwnedPrismaClient ? createPrismaClient() : getPrismaClient();
+      const databaseUrl = validateEnv().DATABASE_URL;
+      const prisma =
+        onOwnedPrismaClient || deps.validateEnv || deps.envSource || deps.cwd !== undefined
+          ? createPrismaClient(databaseUrl)
+          : getPrismaClient();
       onOwnedPrismaClient?.(prisma);
       resolvedService = new MockForgeService(new PrismaEndpointRepository(prisma), logger);
     }

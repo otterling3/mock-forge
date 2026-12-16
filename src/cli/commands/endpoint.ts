@@ -1,12 +1,9 @@
 import type { Command } from 'commander';
-import { MockForgeError } from '../../domain/errors.js';
 import { countSchema, parseFieldSpecs } from '../../domain/schemas.js';
 import type { EndpointDefinition } from '../../domain/types.js';
 import {
-  isInteractiveSession,
   promptEndpointFields,
-  promptEndpointPath,
-  promptHttpMethod,
+  resolveEndpointTargetInputs,
   zodPromptValidator,
 } from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
@@ -68,23 +65,16 @@ export function registerEndpointCommands(program: Command, context: CliContext):
     .option('-e, --error-rate <rate>', 'Fault injection error rate between 0 and 1', '0')
     .option('--no-interactive', 'Disable interactive prompts')
     .action(async (pathArg: string | undefined, options: EndpointAddOptions, command: Command) => {
-      const interactive = isInteractiveSession(context, options.interactive);
-
-      const resolvedPath =
-        pathArg !== undefined
-          ? pathArg
-          : interactive
-            ? await promptEndpointPath(context.promptAdapter)
-            : undefined;
-
-      if (resolvedPath === undefined) {
-        throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
-      }
-
-      const resolvedMethod =
-        command.getOptionValueSource('method') === 'cli' || !interactive
-          ? options.method
-          : await promptHttpMethod(context.promptAdapter);
+      const {
+        interactive,
+        path: resolvedPath,
+        method: resolvedMethod,
+      } = await resolveEndpointTargetInputs(context, {
+        pathArg,
+        methodOption: options.method,
+        interactiveOption: options.interactive,
+        command,
+      });
 
       const resolvedCount =
         command.getOptionValueSource('count') === 'cli' || !interactive

@@ -31,7 +31,7 @@ node dist/bin/mockforge.js endpoint add /users --count 5 --fields id:uuid,name:f
 node dist/bin/mockforge.js start
 ```
 
-Verify the server health check and mocked route:
+Verify the server health check and mocked **Endpoint**:
 
 ```bash
 curl http://127.0.0.1:3000/_mockforge/health
@@ -51,15 +51,15 @@ The container runs `npx prisma migrate deploy` on startup, exposes port `3000`, 
 
 ## CLI Commands
 
-| Command                                        | Purpose                                                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `mockforge init [--force]`                     | Scaffold `.env` and `docker-compose.yml`, verify PostgreSQL, and deploy migrations      |
-| `mockforge validate`                           | Verify environment config, PostgreSQL connectivity, migrations, and persisted endpoints |
-| `mockforge endpoint add\|list\|update\|remove` | Manage mocked HTTP **Endpoints** (flags or interactive prompts)                         |
-| `mockforge field add\|remove`                  | Add or remove **Fields** on an existing **Endpoint**                                    |
-| `mockforge response set\|clear`                | Set or clear a deterministic **Response Override** on an **Endpoint**                   |
-| `mockforge generate [path]`                    | Export synthetic **Records** to JSON without starting the server                        |
-| `mockforge start [-H host] [-p port]`          | Start the Fastify mock HTTP server                                                      |
+| Command                                                                     | Purpose                                                                                 |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `mockforge init [--force]`                                                  | Scaffold `.env` and `docker-compose.yml`, verify PostgreSQL, and deploy migrations      |
+| `mockforge validate`                                                        | Verify environment config, PostgreSQL connectivity, migrations, and persisted endpoints |
+| `mockforge endpoint add\|list\|update\|remove`                              | Manage mocked HTTP **Endpoints** (flags or interactive prompts)                         |
+| `mockforge field add\|remove`                                               | Add or remove **Fields** on an existing **Endpoint**                                    |
+| `mockforge response set\|clear`                                             | Set or clear a deterministic **Response Override** on an **Endpoint**                   |
+| `mockforge generate [--out <path>] [--endpoint <path>] [--method <METHOD>]` | Export synthetic **Records** to JSON without starting the server                        |
+| `mockforge start [-H host] [-p port]`                                       | Start the Fastify mock HTTP server                                                      |
 
 ## Architecture
 

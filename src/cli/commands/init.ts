@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Command } from 'commander';
-import { createPrismaClient } from '../../database/prisma.js';
-import { MockForgeError } from '../../domain/errors.js';
+import { checkDatabaseConnectivity } from '../../database/prisma.js';
 import type { CliContext } from '../types.js';
 
 const DEFAULT_ENV_TEMPLATE = [
@@ -89,19 +88,7 @@ export function registerInitCommand(program: Command, context: CliContext): void
 
       const env = context.validateEnv();
 
-      const prisma = createPrismaClient(env.DATABASE_URL);
-      try {
-        await prisma.$queryRaw`SELECT 1`;
-      } catch (error) {
-        const detail = error instanceof Error ? error.message.trim() : String(error);
-        throw new MockForgeError(
-          'DATABASE_ERROR',
-          `Unable to reach PostgreSQL (${detail}). Start the database with "docker compose up -d" and re-run "mockforge init".`,
-          { cause: error },
-        );
-      } finally {
-        await prisma.$disconnect();
-      }
+      await checkDatabaseConnectivity(env.DATABASE_URL, 'and re-run "mockforge init"');
 
       await context.migrationRunner({
         cwd: context.cwd,

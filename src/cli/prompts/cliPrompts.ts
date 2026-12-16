@@ -1,4 +1,6 @@
+import type { Command } from 'commander';
 import type { z } from 'zod';
+import { MockForgeError } from '../../domain/errors.js';
 import { endpointPathSchema, fieldNameSchema } from '../../domain/schemas.js';
 import {
   FIELD_TYPES,
@@ -52,6 +54,51 @@ export async function promptHttpMethod(adapter: PromptAdapter): Promise<HttpMeth
     choices: HTTP_METHODS.map((method) => ({ name: method, value: method })),
     default: 'GET',
   });
+}
+
+export interface EndpointTargetInputOptions {
+  pathArg: string | undefined;
+  methodOption: string | undefined;
+  interactiveOption: boolean | undefined;
+  command: Command;
+}
+
+export interface ResolvedEndpointTargetInputs {
+  interactive: boolean;
+  path: string;
+  method: string | undefined;
+}
+
+/**
+ * Resolves the target Endpoint path and HTTP method from CLI args/flags or interactive prompts.
+ */
+export async function resolveEndpointTargetInputs(
+  context: CliContext,
+  options: EndpointTargetInputOptions,
+): Promise<ResolvedEndpointTargetInputs> {
+  const interactive = isInteractiveSession(context, options.interactiveOption);
+
+  const resolvedPath =
+    options.pathArg !== undefined
+      ? options.pathArg
+      : interactive
+        ? await promptEndpointPath(context.promptAdapter)
+        : undefined;
+
+  if (resolvedPath === undefined) {
+    throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
+  }
+
+  const method =
+    options.command.getOptionValueSource('method') === 'cli' || !interactive
+      ? options.methodOption
+      : await promptHttpMethod(context.promptAdapter);
+
+  return {
+    interactive,
+    path: resolvedPath,
+    method,
+  };
 }
 
 /**

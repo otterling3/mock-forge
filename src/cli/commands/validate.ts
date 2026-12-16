@@ -3,20 +3,9 @@ import path from 'node:path';
 import { CommanderError, type Command } from 'commander';
 import { ZodError } from 'zod';
 import type { Env } from '../../config/env.js';
-import { createPrismaClient } from '../../database/prisma.js';
-import {
-  countSchema,
-  endpointPathSchema,
-  errorRateSchema,
-  fieldNameSchema,
-  fieldTypeSchema,
-  jsonValueSchema,
-  latencyMsSchema,
-  normalizeEndpointPath,
-  responseStatusSchema,
-} from '../../domain/schemas.js';
-import { HTTP_METHODS } from '../../domain/types.js';
-import type { Endpoint, Field, PrismaClient } from '../../generated/prisma/client.js';
+import { checkDatabaseConnectivity, createPrismaClient } from '../../database/prisma.js';
+import { validatePersistedEndpointRow } from '../../domain/schemas.js';
+import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { CliContext } from '../types.js';
 
 interface MigrationTableCheckRow {
@@ -31,11 +20,11 @@ interface PrismaMigrationRow {
   rolled_back_at: Date | null;
 }
 
-interface NullOverrideBodyRow {
+interface OverrideBodyIntegrityRow {
   id: string;
+  missing_body: boolean;
+  orphaned_body: boolean;
 }
-
-type PersistedEndpointWithFields = Endpoint & { fields: Field[] };
 
 function formatZodIssues(error: ZodError): string[] {
   return error.issues.map((issue) => {
@@ -127,98 +116,6 @@ async function validateMigrationsAndSchema(
   };
 }
 
-function validateEndpointRow(
-  endpoint: PersistedEndpointWithFields,
-  nullOverrideBodyIds: Set<string>,
-): string[] {
-  const errors: string[] = [];
-  const label = `Endpoint (${endpoint.id}) ${endpoint.method} ${endpoint.path}`;
-
-  if (!(HTTP_METHODS as readonly string[]).includes(endpoint.method)) {
-    errors.push(
-      `${label}: Invalid HTTP method "${endpoint.method}". Expected one of ${HTTP_METHODS.join(', ')}.`,
-    );
-  }
-
-  const pathResult = endpointPathSchema.safeParse(endpoint.path);
-  if (!pathResult.success) {
-    const detail = pathResult.error.issues.map((issue) => issue.message).join('; ');
-    errors.push(`${label}: Invalid path "${endpoint.path}" (${detail}).`);
-  } else if (normalizeEndpointPath(endpoint.path) !== endpoint.path) {
-    errors.push(
-      `${label}: Path "${endpoint.path}" is not normalized (expected "${normalizeEndpointPath(endpoint.path)}").`,
-    );
-  }
-
-  const countResult = countSchema.safeParse(endpoint.count);
-  if (!countResult.success) {
-    errors.push(`${label}: Invalid count (${endpoint.count}); must be a non-negative integer.`);
-  }
-
-  const latencyResult = latencyMsSchema.safeParse(endpoint.latencyMs);
-  if (!latencyResult.success) {
-    errors.push(
-      `${label}: Invalid latencyMs (${endpoint.latencyMs}); must be a non-negative integer.`,
-    );
-  }
-
-  const errorRateResult = Number.isFinite(endpoint.errorRate)
-    ? errorRateSchema.safeParse(endpoint.errorRate)
-    : undefined;
-  if (!errorRateResult || !errorRateResult.success) {
-    errors.push(
-      `${label}: Invalid errorRate (${endpoint.errorRate}); must be a finite number between 0 and 1.`,
-    );
-  }
-
-  if (endpoint.responseOverrideStatus !== null) {
-    const statusResult = responseStatusSchema.safeParse(endpoint.responseOverrideStatus);
-    if (!statusResult.success) {
-      errors.push(
-        `${label}: Invalid response override status (${endpoint.responseOverrideStatus}); must be an integer between 100 and 599.`,
-      );
-    }
-
-    if (nullOverrideBodyIds.has(endpoint.id)) {
-      errors.push(
-        `${label}: Response override status ${endpoint.responseOverrideStatus} is set without a JSON response override body.`,
-      );
-    } else {
-      const bodyResult = jsonValueSchema.safeParse(endpoint.responseOverrideBody);
-      if (!bodyResult.success) {
-        errors.push(`${label}: Response override body is not valid JSON.`);
-      }
-    }
-  } else if (endpoint.responseOverrideBody !== null) {
-    errors.push(
-      `${label}: Response override body is persisted without a response override status.`,
-    );
-  }
-
-  const seenFieldNames = new Set<string>();
-  for (const field of endpoint.fields) {
-    const nameResult = fieldNameSchema.safeParse(field.name);
-    if (!nameResult.success) {
-      const detail = nameResult.error.issues.map((issue) => issue.message).join('; ');
-      errors.push(`${label}: Invalid field name "${field.name}" (${detail}).`);
-    }
-
-    if (seenFieldNames.has(field.name)) {
-      errors.push(`${label}: Duplicate field name "${field.name}".`);
-    }
-    seenFieldNames.add(field.name);
-
-    const typeResult = fieldTypeSchema.safeParse(field.fieldType);
-    if (!typeResult.success) {
-      errors.push(
-        `${label}: Field "${field.name}" has unsupported Field Type "${field.fieldType}".`,
-      );
-    }
-  }
-
-  return errors;
-}
-
 /**
  * Registers the `validate` command to check environment config, PostgreSQL migrations, and persisted Endpoint invariants.
  */
@@ -242,12 +139,9 @@ export function registerValidateCommand(program: Command, context: CliContext): 
 
       try {
         try {
-          await prisma.$queryRaw`SELECT 1`;
+          await checkDatabaseConnectivity(prisma);
         } catch (error) {
-          const detail = error instanceof Error ? error.message.trim() : String(error);
-          failValidation(context, [
-            `PostgreSQL is unreachable (${detail}). Start the database with "docker compose up -d".`,
-          ]);
+          failValidation(context, [error instanceof Error ? error.message : String(error)]);
         }
 
         const { errors, hasEndpointTables } = await validateMigrationsAndSchema(
@@ -257,20 +151,28 @@ export function registerValidateCommand(program: Command, context: CliContext): 
 
         let endpointCount = 0;
         if (hasEndpointTables) {
-          const [endpoints, nullBodyRows] = await Promise.all([
+          const [endpoints, overrideIntegrityRows] = await Promise.all([
             prisma.endpoint.findMany({
               include: { fields: { orderBy: { createdAt: 'asc' } } },
               orderBy: [{ path: 'asc' }, { method: 'asc' }],
             }),
-            prisma.$queryRaw<NullOverrideBodyRow[]>`
-              SELECT "id"
+            prisma.$queryRaw<OverrideBodyIntegrityRow[]>`
+              SELECT
+                "id",
+                ("responseOverrideStatus" IS NOT NULL AND "responseOverrideBody" IS NULL) AS "missing_body",
+                ("responseOverrideStatus" IS NULL AND "responseOverrideBody" IS NOT NULL) AS "orphaned_body"
               FROM "Endpoint"
-              WHERE "responseOverrideStatus" IS NOT NULL
-                AND "responseOverrideBody" IS NULL
+              WHERE ("responseOverrideStatus" IS NOT NULL AND "responseOverrideBody" IS NULL)
+                 OR ("responseOverrideStatus" IS NULL AND "responseOverrideBody" IS NOT NULL)
             `,
           ]);
 
-          const nullOverrideBodyIds = new Set(nullBodyRows.map((row) => row.id));
+          const missingOverrideBodyIds = new Set(
+            overrideIntegrityRows.filter((row) => row.missing_body).map((row) => row.id),
+          );
+          const orphanedOverrideBodyIds = new Set(
+            overrideIntegrityRows.filter((row) => row.orphaned_body).map((row) => row.id),
+          );
           endpointCount = endpoints.length;
 
           for (const endpoint of endpoints) {
@@ -283,7 +185,12 @@ export function registerValidateCommand(program: Command, context: CliContext): 
               context.stdout.write(`Warning: ${warningMessage}\n`);
             }
 
-            errors.push(...validateEndpointRow(endpoint, nullOverrideBodyIds));
+            errors.push(
+              ...validatePersistedEndpointRow(endpoint, {
+                missingOverrideBodyIds,
+                orphanedOverrideBodyIds,
+              }),
+            );
           }
         }
 

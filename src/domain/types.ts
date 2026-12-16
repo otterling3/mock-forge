@@ -61,12 +61,3 @@ export interface CreateFieldInput {
   name: string;
   fieldType: FieldType;
 }
-
-export interface CreateEndpointInput {
-  method?: HttpMethod | undefined;
-  path: string;
-  count?: number | undefined;
-  latencyMs?: number | undefined;
-  errorRate?: number | undefined;
-  fields: CreateFieldInput[];
-}

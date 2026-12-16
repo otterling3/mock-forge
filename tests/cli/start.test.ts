@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startMockServer } from '../../src/cli/commands/start.js';
@@ -6,7 +9,7 @@ import type { CliDependencies, CliLogger, ServerStartOptions } from '../../src/c
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
-import { createTestPrismaClient, resetTestDatabase } from '../helpers/db.js';
+import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
 
 function createBufferWriter() {
   const chunks: string[] = [];
@@ -267,5 +270,78 @@ describe('CLI Program Seam — start', () => {
     expect(out.output()).toContain('SIGINT');
     expect(signals.listenerCount('SIGINT')).toBe(0);
     expect(signals.listenerCount('SIGTERM')).toBe(0);
+  });
+
+  it('defaults host and port from injected envSource without mutating process.env', async () => {
+    const startCalls: ServerStartOptions[] = [];
+    const { deps, getStderr } = createTestDeps((options) => {
+      startCalls.push(options);
+      return Promise.resolve();
+    });
+
+    const result = await runCli(['start'], {
+      ...deps,
+      envSource: {
+        DATABASE_URL: getTestDatabaseUrl(),
+        HOST: '127.0.0.2',
+        PORT: '4321',
+      },
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(getStderr()).toBe('');
+    expect(startCalls).toHaveLength(1);
+    expect(startCalls[0]?.host).toBe('127.0.0.2');
+    expect(startCalls[0]?.port).toBe(4321);
+  });
+
+  it('resolves DATABASE_URL from envSource and cwd/.env when service is not injected', async () => {
+    const originalDbUrl = process.env['DATABASE_URL'];
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-env-cwd-'));
+
+    try {
+      process.env['DATABASE_URL'] = 'postgresql://postgres:postgres@127.0.0.1:59999/unreachable';
+
+      const envSourceOut = createBufferWriter();
+      const envSourceErr = createBufferWriter();
+      const envSourceRes = await runCli(['endpoint', 'list'], {
+        logger: createSilentLogger(),
+        stdout: envSourceOut.writer,
+        stderr: envSourceErr.writer,
+        isInteractive: false,
+        envSource: {
+          DATABASE_URL: getTestDatabaseUrl(),
+          NODE_ENV: 'test',
+        },
+      });
+      expect(envSourceRes.exitCode).toBe(0);
+      expect(envSourceErr.output()).toBe('');
+
+      delete process.env['DATABASE_URL'];
+      await fs.writeFile(
+        path.join(tempDir, '.env'),
+        `DATABASE_URL="${getTestDatabaseUrl()}"\nHOST="127.0.0.1"\nPORT="3000"\n`,
+        'utf8',
+      );
+
+      const cwdOut = createBufferWriter();
+      const cwdErr = createBufferWriter();
+      const cwdRes = await runCli(['endpoint', 'list'], {
+        logger: createSilentLogger(),
+        stdout: cwdOut.writer,
+        stderr: cwdErr.writer,
+        isInteractive: false,
+        cwd: tempDir,
+      });
+      expect(cwdRes.exitCode).toBe(0);
+      expect(cwdErr.output()).toBe('');
+    } finally {
+      if (originalDbUrl === undefined) {
+        delete process.env['DATABASE_URL'];
+      } else {
+        process.env['DATABASE_URL'] = originalDbUrl;
+      }
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
   });
 });
