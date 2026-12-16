@@ -6,6 +6,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "mockforge": "./dist/bin/mockforge.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,8 +20,9 @@
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/index.js",
+    "build": "tsup",
+    "start": "node dist/bin/mockforge.js start",
+    "smoke:cli": "node dist/bin/mockforge.js --help",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

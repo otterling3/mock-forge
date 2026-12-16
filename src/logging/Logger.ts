@@ -83,7 +83,11 @@ export class Logger {
   }
 
   public close(): void {
-    this.fileDestination.flushSync?.();
+    try {
+      this.fileDestination.flushSync?.();
+    } catch {
+      // Destination may still be opening asynchronously; end() flushes once ready.
+    }
     this.fileDestination.end?.();
     Logger.instance = null;
   }
