@@ -10,6 +10,7 @@ import { registerEndpointCommands } from './commands/endpoint.js';
 import { registerFieldCommands } from './commands/field.js';
 import { registerGenerateCommand } from './commands/generate.js';
 import { registerResponseCommands } from './commands/response.js';
+import { InquirerPromptAdapter } from './prompts/PromptAdapter.js';
 import type {
   CliContext,
   CliDependencies,
@@ -35,6 +36,7 @@ function buildCliContext(
   const stdout: OutputWriter = deps.stdout ?? process.stdout;
   const stderr: OutputWriter = deps.stderr ?? process.stderr;
   const isInteractive = deps.isInteractive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const promptAdapter = deps.promptAdapter ?? new InquirerPromptAdapter();
   const cwd = deps.cwd ?? process.cwd();
 
   let resolvedService = deps.service;
@@ -54,6 +56,7 @@ function buildCliContext(
     stdout,
     stderr,
     isInteractive,
+    promptAdapter,
     cwd,
   };
 }
