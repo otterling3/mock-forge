@@ -22,7 +22,7 @@ describe('Lazy Prisma client module', () => {
   });
 
   it('validates environment lazily in getPrismaClient when DATABASE_URL is missing', () => {
-    delete process.env['DATABASE_URL'];
+    process.env['DATABASE_URL'] = '';
 
     expect(() => getPrismaClient()).toThrowError(ZodError);
   });
