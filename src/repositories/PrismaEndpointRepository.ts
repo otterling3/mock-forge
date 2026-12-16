@@ -9,6 +9,7 @@ import type {
   ValidatedClearResponseOverrideInput,
   ValidatedCreateEndpointInput,
   ValidatedSetResponseOverrideInput,
+  ValidatedUpdateEndpointInput,
 } from '../domain/schemas.js';
 import type {
   EndpointDefinition,
@@ -132,7 +133,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
   public async setResponseOverride(
     input: ValidatedSetResponseOverrideInput,
   ): Promise<EndpointDefinition> {
-    return this.updateResponseOverride(input.method, input.path, {
+    return this.updateEndpointByMethodAndPath(input.method, input.path, {
       responseOverrideStatus: input.status,
       responseOverrideBody: input.body === null ? Prisma.JsonNull : input.body,
     });
@@ -141,19 +142,31 @@ export class PrismaEndpointRepository implements EndpointRepository {
   public async clearResponseOverride(
     input: ValidatedClearResponseOverrideInput,
   ): Promise<EndpointDefinition> {
-    return this.updateResponseOverride(input.method, input.path, {
+    return this.updateEndpointByMethodAndPath(input.method, input.path, {
       responseOverrideStatus: null,
       responseOverrideBody: Prisma.DbNull,
     });
   }
 
-  private async updateResponseOverride(
+  public async update(input: ValidatedUpdateEndpointInput): Promise<EndpointDefinition> {
+    const data: Prisma.EndpointUpdateInput = {};
+    if (input.count !== undefined) {
+      data.count = input.count;
+    }
+    if (input.latencyMs !== undefined) {
+      data.latencyMs = input.latencyMs;
+    }
+    if (input.errorRate !== undefined) {
+      data.errorRate = input.errorRate;
+    }
+
+    return this.updateEndpointByMethodAndPath(input.method, input.path, data);
+  }
+
+  private async updateEndpointByMethodAndPath(
     method: HttpMethod,
     path: string,
-    data: {
-      responseOverrideStatus: number | null;
-      responseOverrideBody: Prisma.NullableJsonNullValueInput | Prisma.InputJsonValue;
-    },
+    data: Prisma.EndpointUpdateInput,
   ): Promise<EndpointDefinition> {
     try {
       const updated = await this.prisma.endpoint.update({
@@ -174,7 +187,28 @@ export class PrismaEndpointRepository implements EndpointRepository {
       return mapEndpointRow(updated);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} not found`, {
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} was not found`, {
+          cause: error,
+        });
+      }
+
+      throw error;
+    }
+  }
+
+  public async delete(method: HttpMethod, path: string): Promise<void> {
+    try {
+      await this.prisma.endpoint.delete({
+        where: {
+          method_path: {
+            method,
+            path,
+          },
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} was not found`, {
           cause: error,
         });
       }

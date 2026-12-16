@@ -2,6 +2,7 @@ import type {
   ValidatedClearResponseOverrideInput,
   ValidatedCreateEndpointInput,
   ValidatedSetResponseOverrideInput,
+  ValidatedUpdateEndpointInput,
 } from '../domain/schemas.js';
 import type { EndpointDefinition, HttpMethod } from '../domain/types.js';
 
@@ -14,4 +15,6 @@ export interface EndpointRepository {
   findByMethodAndPath(method: HttpMethod, path: string): Promise<EndpointDefinition | null>;
   setResponseOverride(input: ValidatedSetResponseOverrideInput): Promise<EndpointDefinition>;
   clearResponseOverride(input: ValidatedClearResponseOverrideInput): Promise<EndpointDefinition>;
+  update(input: ValidatedUpdateEndpointInput): Promise<EndpointDefinition>;
+  delete(method: HttpMethod, path: string): Promise<void>;
 }
