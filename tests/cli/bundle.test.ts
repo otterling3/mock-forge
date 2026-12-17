@@ -2,9 +2,15 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_DOCKER_COMPOSE_TEMPLATE } from '../../src/cli/commands/init.js';
+import { runCli } from '../../src/cli/program.js';
+import type { CliLogger } from '../../src/cli/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
+import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
 
 const execFileAsync = promisify(execFile);
@@ -12,6 +18,27 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const binPath = path.join(repoRoot, 'dist', 'bin', 'mockforge.js');
 const indexJsPath = path.join(repoRoot, 'dist', 'index.js');
 const indexDtsPath = path.join(repoRoot, 'dist', 'index.d.ts');
+
+function createBufferWriter() {
+  const chunks: string[] = [];
+  return {
+    writer: {
+      write(chunk: string) {
+        chunks.push(chunk);
+      },
+    },
+    output: () => chunks.join(''),
+  };
+}
+
+function createSpyLogger() {
+  return {
+    debug: vi.fn<CliLogger['debug']>(),
+    info: vi.fn<CliLogger['info']>(),
+    warn: vi.fn<CliLogger['warn']>(),
+    error: vi.fn<CliLogger['error']>(),
+  };
+}
 
 async function runBundledCli(
   args: string[],
@@ -62,7 +89,7 @@ describe('Bundled CLI & Package Seam', () => {
       dependencies?: Record<string, string>;
     };
 
-    expect(pkg.version).toBe('0.3.0');
+    expect(pkg.version).toBe('0.3.1');
     expect(pkg.dependencies?.['prisma']).toBeDefined();
     expect(pkg.scripts?.['build']).toBe('tsup');
     expect(pkg.bin?.['mockforge']).toBe('./dist/bin/mockforge.js');
@@ -72,6 +99,7 @@ describe('Bundled CLI & Package Seam', () => {
       'utf8',
     );
     expect(releaseScript).toContain("['-r', '-q', '-y'");
+    expect(releaseScript).not.toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'docker-compose\.yml'/);
 
     const [binContent, indexContent, dtsContent] = await Promise.all([
       fs.readFile(binPath, 'utf8'),
@@ -86,7 +114,7 @@ describe('Bundled CLI & Package Seam', () => {
 
   it('executes bundled CLI --version and --help', async () => {
     const { stdout: versionOut } = await runBundledCli(['--version']);
-    expect(versionOut.trim()).toBe('0.3.0');
+    expect(versionOut.trim()).toBe('0.3.1');
 
     const { stdout } = await runBundledCli(['--help']);
 
@@ -153,4 +181,89 @@ describe('Bundled CLI & Package Seam', () => {
     expect(envContent).toContain('DATABASE_URL=');
     expect(composeContent).toContain('postgres:17-alpine');
   }, 30_000);
+
+  it('writes a Postgres-only docker-compose.yml matching DEFAULT_DOCKER_COMPOSE_TEMPLATE in package-release.mjs', async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-release-compose-'));
+    tempDirs.push(tempDir);
+
+    const releaseScriptUrl = pathToFileURL(
+      path.join(repoRoot, 'scripts', 'package-release.mjs'),
+    ).href;
+    await execFileAsync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { writeReleaseDockerCompose } from ${JSON.stringify(releaseScriptUrl)}; writeReleaseDockerCompose(${JSON.stringify(tempDir)});`,
+      ],
+      { cwd: repoRoot, env: process.env, timeout: 15_000 },
+    );
+
+    const generatedCompose = await fs.readFile(path.join(tempDir, 'docker-compose.yml'), 'utf8');
+    expect(generatedCompose).toBe(DEFAULT_DOCKER_COMPOSE_TEMPLATE);
+    expect(generatedCompose).toContain('postgres:17-alpine');
+    expect(generatedCompose).not.toContain('Dockerfile');
+    expect(generatedCompose).not.toContain('build:');
+  });
+
+  it.each([
+    'postgresql://postgres:postgres@localhost:59999/mockforge?schema=public',
+    'postgresql://postgres:postgres@127.0.0.1:59999/mockforge?schema=public',
+  ])(
+    'prints a clean recovery hint instead of a Prisma stack trace when PostgreSQL is unreachable (%s)',
+    async (unreachableUrl) => {
+      const out = createBufferWriter();
+      const err = createBufferWriter();
+      const logger = createSpyLogger();
+
+      const result = await runCli(['endpoint', 'list'], {
+        logger,
+        stdout: out.writer,
+        stderr: err.writer,
+        isInteractive: false,
+        envSource: { DATABASE_URL: unreachableUrl },
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(err.output()).toBe(
+        'Error: PostgreSQL is unreachable. Start it with "docker compose up -d".\n',
+      );
+      expect(err.output()).not.toContain('Invalid `prisma.');
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it('prints the clean recovery hint when a service call rejects with a wrapped ECONNREFUSED cause or AggregateError', async () => {
+    for (const wrappedError of [
+      new Error('query failed', {
+        cause: Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' }),
+      }),
+      new AggregateError(
+        [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
+        'Aggregate connection failure',
+      ),
+    ]) {
+      const out = createBufferWriter();
+      const err = createBufferWriter();
+      const logger = createSpyLogger();
+      const service = new MockForgeService(new PrismaEndpointRepository(prisma), logger);
+      vi.spyOn(service, 'listEndpoints').mockRejectedValueOnce(wrappedError);
+
+      const result = await runCli(['endpoint', 'list'], {
+        service,
+        logger,
+        stdout: out.writer,
+        stderr: err.writer,
+        isInteractive: false,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(err.output()).toBe(
+        'Error: PostgreSQL is unreachable. Start it with "docker compose up -d".\n',
+      );
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.error).not.toHaveBeenCalled();
+    }
+  });
 });

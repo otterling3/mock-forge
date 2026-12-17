@@ -11,9 +11,39 @@ const RELEASE_ENTRIES = [
   'prisma',
   'prisma7.config.ts',
   '.env.example',
-  'docker-compose.yml',
   'README.md',
 ];
+
+export const RELEASE_DOCKER_COMPOSE_TEMPLATE = [
+  'services:',
+  '  postgres:',
+  '    image: postgres:17-alpine',
+  '    environment:',
+  '      POSTGRES_USER: postgres',
+  '      POSTGRES_PASSWORD: postgres',
+  '      POSTGRES_DB: mockforge',
+  '    ports:',
+  "      - '5432:5432'",
+  '    volumes:',
+  '      - postgres_data:/var/lib/postgresql/data',
+  '    healthcheck:',
+  "      test: ['CMD-SHELL', 'pg_isready -U postgres -d mockforge']",
+  '      interval: 5s',
+  '      timeout: 5s',
+  '      retries: 5',
+  '',
+  'volumes:',
+  '  postgres_data:',
+  '',
+].join('\n');
+
+export function writeReleaseDockerCompose(stagingDir) {
+  fs.writeFileSync(
+    path.join(stagingDir, 'docker-compose.yml'),
+    RELEASE_DOCKER_COMPOSE_TEMPLATE,
+    'utf8',
+  );
+}
 
 function runCommand(command, args, options = {}) {
   return execFileSync(command, args, {
@@ -99,6 +129,7 @@ export function buildReleaseZip(outputZipPath, repoRoot = process.cwd()) {
     }
 
     writeLaunchers(stagingDir);
+    writeReleaseDockerCompose(stagingDir);
 
     if (process.platform === 'win32') {
       runCommand('cmd.exe', ['/c', 'npm', 'ci', '--omit=dev', '--ignore-scripts'], {

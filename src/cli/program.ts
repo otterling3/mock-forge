@@ -30,6 +30,45 @@ import type {
   OutputWriter,
 } from './types.js';
 
+const DATABASE_UNREACHABLE_HINT =
+  'PostgreSQL is unreachable. Start it with "docker compose up -d".';
+
+function isDatabaseConnectionError(error: unknown, visited = new Set<unknown>()): boolean {
+  if (error === null || error === undefined || typeof error !== 'object' || visited.has(error)) {
+    return false;
+  }
+  visited.add(error);
+
+  const record = error as {
+    code?: unknown;
+    message?: unknown;
+    cause?: unknown;
+    errors?: unknown;
+  };
+
+  if (record.code === 'ECONNREFUSED' || record.code === 'P1001') {
+    return true;
+  }
+
+  if (
+    typeof record.message === 'string' &&
+    (record.message.includes('ECONNREFUSED') ||
+      record.message.includes("Can't reach database server"))
+  ) {
+    return true;
+  }
+
+  if (record.cause !== undefined && isDatabaseConnectionError(record.cause, visited)) {
+    return true;
+  }
+
+  if (Array.isArray(record.errors)) {
+    return record.errors.some((nested) => isDatabaseConnectionError(nested, visited));
+  }
+
+  return false;
+}
+
 function formatZodError(error: ZodError): string {
   return error.issues
     .map((issue) => {
@@ -205,7 +244,7 @@ export function createCliProgram(
 
   program
     .description('MockForge CLI and local mock HTTP server generator')
-    .version('0.3.0')
+    .version('0.3.1')
     .exitOverride()
     .configureOutput({
       writeOut: (str) => context.stdout.write(str),
@@ -257,6 +296,12 @@ export async function runCli(argv: string[], deps: CliDependencies = {}): Promis
     if (error instanceof MockForgeError) {
       logger.warn('CLI domain error', { code: error.code, message: error.message });
       stderr.write(`Error: ${error.message}\n`);
+      return { exitCode: 1 };
+    }
+
+    if (isDatabaseConnectionError(error)) {
+      logger.warn('Database connection error', { message: DATABASE_UNREACHABLE_HINT });
+      stderr.write(`Error: ${DATABASE_UNREACHABLE_HINT}\n`);
       return { exitCode: 1 };
     }
 

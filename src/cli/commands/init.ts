@@ -12,7 +12,7 @@ const DEFAULT_ENV_TEMPLATE = [
   '',
 ].join('\n');
 
-const DEFAULT_DOCKER_COMPOSE_TEMPLATE = [
+export const DEFAULT_DOCKER_COMPOSE_TEMPLATE = [
   'services:',
   '  postgres:',
   '    image: postgres:17-alpine',
