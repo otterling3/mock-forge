@@ -7,38 +7,17 @@ import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_DOCKER_COMPOSE_TEMPLATE } from '../../src/cli/commands/init.js';
 import { runCli } from '../../src/cli/program.js';
-import type { CliLogger } from '../../src/cli/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
+import { createBufferWriter, createSpyLogger } from '../helpers/io.js';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const binPath = path.join(repoRoot, 'dist', 'bin', 'mockforge.js');
 const indexJsPath = path.join(repoRoot, 'dist', 'index.js');
 const indexDtsPath = path.join(repoRoot, 'dist', 'index.d.ts');
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSpyLogger() {
-  return {
-    debug: vi.fn<CliLogger['debug']>(),
-    info: vi.fn<CliLogger['info']>(),
-    warn: vi.fn<CliLogger['warn']>(),
-    error: vi.fn<CliLogger['error']>(),
-  };
-}
 
 async function runBundledCli(
   args: string[],
@@ -110,6 +89,13 @@ describe('Bundled CLI & Package Seam', () => {
     expect(binContent.startsWith('#!/usr/bin/env node\n')).toBe(true);
     expect(indexContent.length).toBeGreaterThan(0);
     expect(dtsContent.length).toBeGreaterThan(0);
+
+    const publicExports = (await import(pathToFileURL(indexJsPath).href)) as Record<
+      string,
+      unknown
+    >;
+    expect('greet' in publicExports).toBe(false);
+    expect(dtsContent).not.toMatch(/\bgreet\b/);
   });
 
   it('executes bundled CLI --version and --help', async () => {

@@ -3,29 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../../src/cli/program.js';
-import type { CliDependencies, CliLogger, MigrationRunnerOptions } from '../../src/cli/types.js';
+import type { CliDependencies, MigrationRunnerOptions } from '../../src/cli/types.js';
 import { getTestDatabaseUrl } from '../helpers/db.js';
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSilentLogger(): CliLogger {
-  return {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-  };
-}
+import { createBufferWriter, createSilentLogger } from '../helpers/io.js';
 
 describe('CLI Program Seam — init', () => {
   const tempDirs: string[] = [];

@@ -17,11 +17,3 @@ export { Logger, type LogLevel, type LoggerOptions } from './logging/Logger.js';
 export { PrismaEndpointRepository } from './repositories/PrismaEndpointRepository.js';
 export { createMockServer, type CreateMockServerOptions } from './server/createMockServer.js';
 export { MockForgeService } from './services/MockForgeService.js';
-
-/**
- * Returns a greeting message for the given target.
- */
-export function greet(name: string): string {
-  const trimmed = name.trim();
-  return `Hello, ${trimmed.length > 0 ? trimmed : 'World'}!`;
-}

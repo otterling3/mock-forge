@@ -7,33 +7,13 @@ import type {
   SelectPromptOptions,
   TextPromptOptions,
 } from '../../src/cli/prompts/PromptAdapter.js';
-import type { CliDependencies, CliLogger } from '../../src/cli/types.js';
+import type { CliDependencies } from '../../src/cli/types.js';
 import { FIELD_TYPES, HTTP_METHODS } from '../../src/domain/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, resetTestDatabase } from '../helpers/db.js';
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSilentLogger(): CliLogger {
-  return {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-  };
-}
+import { createBufferWriter, createSilentLogger } from '../helpers/io.js';
 
 interface RecordedPromptCall {
   kind: 'input' | 'select' | 'confirm';
