@@ -14,6 +14,7 @@ import type { PrismaClient } from '../generated/prisma/client.js';
 import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import { PrismaEndpointRepository } from '../repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../services/MockForgeService.js';
+import { ProjectValidator, ValidationReportError } from '../services/ProjectValidator.js';
 import { registerEndpointCommands } from './commands/endpoint.js';
 import { registerFieldCommands } from './commands/field.js';
 import { registerGenerateCommand } from './commands/generate.js';
@@ -166,6 +167,7 @@ function buildCliContext(
   };
 
   const migrationRunner = deps.migrationRunner ?? defaultMigrationRunner;
+  const projectValidator = deps.projectValidator ?? new ProjectValidator();
 
   let resolvedService = deps.service;
 
@@ -193,6 +195,7 @@ function buildCliContext(
     serverStarter,
     validateEnv,
     migrationRunner,
+    projectValidator,
   };
 }
 
@@ -248,6 +251,17 @@ export async function runCli(argv: string[], deps: CliDependencies = {}): Promis
         return { exitCode: 0 };
       }
       return { exitCode: error.exitCode || 1 };
+    }
+
+    if (error instanceof ValidationReportError) {
+      for (const err of error.report.errors) {
+        stderr.write(`Error: ${err}\n`);
+      }
+      logger.warn('Validation failed', {
+        errorCount: error.report.errors.length,
+        errors: error.report.errors,
+      });
+      return { exitCode: 1 };
     }
 
     if (error instanceof ZodError) {
