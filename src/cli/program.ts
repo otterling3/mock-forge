@@ -2,11 +2,11 @@ import { spawn } from 'node:child_process';
 import fsSync from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Command, CommanderError } from 'commander';
 import dotenv from 'dotenv';
 import { ZodError } from 'zod';
 import { parseEnv, type Env } from '../config/env.js';
+import { getPackageVersion, resolveMigrationCwd } from '../config/packagePaths.js';
 import { createPrismaClient, getPrismaClient } from '../database/prisma.js';
 import { MockForgeError } from '../domain/errors.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -88,11 +88,6 @@ function resolveEnvFromCwd(cwd: string): Env {
 }
 
 const moduleRequire = createRequire(import.meta.url);
-const PRISMA_CONFIG_FILES = ['prisma7.config.ts', 'prisma.config.ts'] as const;
-
-function hasPrismaConfig(dir: string): boolean {
-  return PRISMA_CONFIG_FILES.some((filename) => fsSync.existsSync(path.join(dir, filename)));
-}
 
 function resolvePrismaCliPath(): string {
   try {
@@ -105,28 +100,6 @@ function resolvePrismaCliPath(): string {
       { cause: error },
     );
   }
-}
-
-function findPackageRootWithPrismaConfig(): string | undefined {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
-  for (let depth = 0; depth < 6; depth += 1) {
-    if (hasPrismaConfig(dir)) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-  return undefined;
-}
-
-function resolveMigrationCwd(cwd: string): string {
-  if (hasPrismaConfig(cwd)) {
-    return cwd;
-  }
-  return findPackageRootWithPrismaConfig() ?? cwd;
 }
 
 const defaultMigrationRunner: MigrationRunner = async ({ cwd, databaseUrl }) => {
@@ -244,7 +217,7 @@ export function createCliProgram(
 
   program
     .description('MockForge CLI and local mock HTTP server generator')
-    .version('0.3.1')
+    .version(getPackageVersion())
     .exitOverride()
     .configureOutput({
       writeOut: (str) => context.stdout.write(str),

@@ -68,17 +68,20 @@ describe('Bundled CLI & Package Seam', () => {
       dependencies?: Record<string, string>;
     };
 
-    expect(pkg.version).toBe('0.3.1');
+    expect(typeof pkg.version).toBe('string');
+    expect(pkg.version?.trim().length).toBeGreaterThan(0);
     expect(pkg.dependencies?.['prisma']).toBeDefined();
     expect(pkg.scripts?.['build']).toBe('tsup');
     expect(pkg.bin?.['mockforge']).toBe('./dist/bin/mockforge.js');
 
-    const releaseScript = await fs.readFile(
-      path.join(repoRoot, 'scripts', 'package-release.mjs'),
-      'utf8',
-    );
+    const [releaseScript, dockerfile] = await Promise.all([
+      fs.readFile(path.join(repoRoot, 'scripts', 'package-release.mjs'), 'utf8'),
+      fs.readFile(path.join(repoRoot, 'Dockerfile'), 'utf8'),
+    ]);
     expect(releaseScript).toContain("['-r', '-q', '-y'");
     expect(releaseScript).not.toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'docker-compose\.yml'/);
+    expect(releaseScript).toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'templates'/);
+    expect(dockerfile).toMatch(/FROM\s+[^\n]*AS\s+runner[\s\S]*COPY\s+templates\s+\.\/templates/);
 
     const [binContent, indexContent, dtsContent] = await Promise.all([
       fs.readFile(binPath, 'utf8'),
@@ -99,8 +102,11 @@ describe('Bundled CLI & Package Seam', () => {
   });
 
   it('executes bundled CLI --version and --help', async () => {
+    const pkg = JSON.parse(await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8')) as {
+      version: string;
+    };
     const { stdout: versionOut } = await runBundledCli(['--version']);
-    expect(versionOut.trim()).toBe('0.3.1');
+    expect(versionOut.trim()).toBe(pkg.version);
 
     const { stdout } = await runBundledCli(['--help']);
 
@@ -165,27 +171,43 @@ describe('Bundled CLI & Package Seam', () => {
       fs.readFile(path.join(tempCwd, 'docker-compose.yml'), 'utf8'),
     ]);
     expect(envContent).toContain('DATABASE_URL=');
+    expect(composeContent).toBe(DEFAULT_DOCKER_COMPOSE_TEMPLATE);
     expect(composeContent).toContain('postgres:17-alpine');
   }, 30_000);
 
-  it('writes a Postgres-only docker-compose.yml matching DEFAULT_DOCKER_COMPOSE_TEMPLATE in package-release.mjs', async () => {
+  it('writes a Postgres-only docker-compose.yml matching templates/docker-compose.postgres.yml across init and package-release.mjs', async () => {
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-release-compose-'));
     tempDirs.push(tempDir);
+
+    const templateAsset = (
+      await fs.readFile(path.join(repoRoot, 'templates', 'docker-compose.postgres.yml'), 'utf8')
+    ).replaceAll('\r\n', '\n');
 
     const releaseScriptUrl = pathToFileURL(
       path.join(repoRoot, 'scripts', 'package-release.mjs'),
     ).href;
-    await execFileAsync(
+    const { stdout: releaseTemplateJson } = await execFileAsync(
       process.execPath,
       [
         '--input-type=module',
         '-e',
-        `import { writeReleaseDockerCompose } from ${JSON.stringify(releaseScriptUrl)}; writeReleaseDockerCompose(${JSON.stringify(tempDir)});`,
+        `import { RELEASE_ENTRIES, RELEASE_DOCKER_COMPOSE_TEMPLATE, readReleaseDockerComposeTemplate, writeReleaseDockerCompose } from ${JSON.stringify(releaseScriptUrl)}; writeReleaseDockerCompose(${JSON.stringify(tempDir)}); process.stdout.write(JSON.stringify({ entries: RELEASE_ENTRIES, constant: RELEASE_DOCKER_COMPOSE_TEMPLATE, read: readReleaseDockerComposeTemplate(${JSON.stringify(repoRoot)}) }));`,
       ],
       { cwd: repoRoot, env: process.env, timeout: 15_000 },
     );
 
+    const releaseInfo = JSON.parse(releaseTemplateJson) as {
+      entries: string[];
+      constant: string;
+      read: string;
+    };
     const generatedCompose = await fs.readFile(path.join(tempDir, 'docker-compose.yml'), 'utf8');
+
+    expect(releaseInfo.entries).toContain('templates');
+    expect(DEFAULT_DOCKER_COMPOSE_TEMPLATE).toBe(templateAsset);
+    expect(releaseInfo.constant).toBe(templateAsset);
+    expect(releaseInfo.read).toBe(templateAsset);
+    expect(generatedCompose).toBe(templateAsset);
     expect(generatedCompose).toBe(DEFAULT_DOCKER_COMPOSE_TEMPLATE);
     expect(generatedCompose).toContain('postgres:17-alpine');
     expect(generatedCompose).not.toContain('Dockerfile');
