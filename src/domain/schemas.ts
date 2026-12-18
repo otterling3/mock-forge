@@ -61,11 +61,13 @@ export function isReservedEndpointPath(normalizedPath: string): boolean {
   );
 }
 
+export const persistedHttpMethodSchema = z.enum(HTTP_METHODS);
+
 export const httpMethodSchema = z
   .string()
   .trim()
   .transform((value) => value.toUpperCase())
-  .pipe(z.enum(HTTP_METHODS));
+  .pipe(persistedHttpMethodSchema);
 
 export const endpointPathSchema = z
   .string()
@@ -302,7 +304,8 @@ export type EndpointRowRule = (
  * Validates that a persisted Endpoint row uses a supported HTTP method.
  */
 export function validateEndpointRowMethod(endpoint: PersistedEndpointRow, label: string): string[] {
-  if (!(HTTP_METHODS as readonly string[]).includes(endpoint.method)) {
+  const methodResult = persistedHttpMethodSchema.safeParse(endpoint.method);
+  if (!methodResult.success) {
     return [
       `${label}: Invalid HTTP method "${endpoint.method}". Expected one of ${HTTP_METHODS.join(', ')}.`,
     ];
@@ -316,13 +319,11 @@ export function validateEndpointRowMethod(endpoint: PersistedEndpointRow, label:
 export function validateEndpointRowPath(endpoint: PersistedEndpointRow, label: string): string[] {
   const pathResult = endpointPathSchema.safeParse(endpoint.path);
   if (!pathResult.success) {
-    const detail = pathResult.error.issues.map((issue) => issue.message).join('; ');
-    return [`${label}: Invalid path "${endpoint.path}" (${detail}).`];
+    return [`${label}: Invalid path "${endpoint.path}" (${formatZodError(pathResult.error)}).`];
   }
 
-  const normalizedPath = normalizeEndpointPath(endpoint.path);
-  if (normalizedPath !== endpoint.path) {
-    return [`${label}: Path "${endpoint.path}" is not normalized (expected "${normalizedPath}").`];
+  if (pathResult.data !== endpoint.path) {
+    return [`${label}: Path "${endpoint.path}" is not normalized (expected "${pathResult.data}").`];
   }
 
   return [];
@@ -411,8 +412,9 @@ export function validateEndpointRowFields(endpoint: PersistedEndpointRow, label:
   for (const field of endpoint.fields) {
     const nameResult = fieldNameSchema.safeParse(field.name);
     if (!nameResult.success) {
-      const detail = nameResult.error.issues.map((issue) => issue.message).join('; ');
-      errors.push(`${label}: Invalid field name "${field.name}" (${detail}).`);
+      errors.push(
+        `${label}: Invalid field name "${field.name}" (${formatZodError(nameResult.error)}).`,
+      );
     }
 
     if (seenFieldNames.has(field.name)) {

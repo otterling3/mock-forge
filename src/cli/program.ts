@@ -8,7 +8,7 @@ import { ZodError } from 'zod';
 import { parseEnv, type Env } from '../config/env.js';
 import { getPackageVersion, resolveMigrationCwd } from '../config/packagePaths.js';
 import { createPrismaClient, getPrismaClient } from '../database/prisma.js';
-import { MockForgeError } from '../domain/errors.js';
+import { formatErrorMessage, MockForgeError } from '../domain/errors.js';
 import { formatZodError } from '../domain/schemas.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
@@ -85,7 +85,7 @@ function resolvePrismaCliPath(): string {
   try {
     return moduleRequire.resolve('prisma/build/index.js');
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = formatErrorMessage(error);
     throw new MockForgeError(
       'DATABASE_ERROR',
       `Failed to locate Prisma CLI entrypoint ("prisma/build/index.js"): ${detail}`,
@@ -283,7 +283,7 @@ export async function runCli(argv: string[], deps: CliDependencies = {}): Promis
       return { exitCode: 1 };
     }
 
-    const message = error instanceof Error ? error.message : String(error);
+    const message = formatErrorMessage(error);
     logger.error('Unexpected CLI error', error);
     stderr.write(`Error: ${message}\n`);
     return { exitCode: 1 };

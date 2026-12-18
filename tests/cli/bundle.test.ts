@@ -5,8 +5,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_DOCKER_COMPOSE_TEMPLATE } from '../../src/cli/commands/init.js';
+import { z } from 'zod';
+import { getDefaultDockerComposeTemplate } from '../../src/cli/commands/init.js';
 import { runCli } from '../../src/cli/program.js';
+import { readPostgresDockerComposeTemplate } from '../../src/config/packagePaths.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { Logger } from '../../src/logging/Logger.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
@@ -19,6 +21,10 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const binPath = path.join(repoRoot, 'dist', 'bin', 'mockforge.js');
 const indexJsPath = path.join(repoRoot, 'dist', 'index.js');
 const indexDtsPath = path.join(repoRoot, 'dist', 'index.d.ts');
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
 
 async function runBundledCli(
   args: string[],
@@ -62,18 +68,19 @@ describe('Bundled CLI & Package Seam', () => {
 
   it('configures tsup build, bin entry, and emits dist/bin/mockforge.js with shebang and index declarations', async () => {
     const rawPkg = await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8');
-    const pkg = JSON.parse(rawPkg) as {
-      version?: string;
-      scripts?: Record<string, string>;
-      bin?: Record<string, string>;
-      dependencies?: Record<string, string>;
-    };
+    const pkg = z
+      .object({
+        version: z.string(),
+        scripts: z.record(z.string(), z.string()),
+        bin: z.record(z.string(), z.string()),
+        dependencies: z.record(z.string(), z.string()),
+      })
+      .parse(JSON.parse(rawPkg));
 
-    expect(typeof pkg.version).toBe('string');
-    expect(pkg.version?.trim().length).toBeGreaterThan(0);
-    expect(pkg.dependencies?.['prisma']).toBeDefined();
-    expect(pkg.scripts?.['build']).toBe('tsup');
-    expect(pkg.bin?.['mockforge']).toBe('./dist/bin/mockforge.js');
+    expect(pkg.version.trim().length).toBeGreaterThan(0);
+    expect(pkg.dependencies['prisma']).toBeDefined();
+    expect(pkg.scripts['build']).toBe('tsup');
+    expect(pkg.bin['mockforge']).toBe('./dist/bin/mockforge.js');
 
     const [releaseScript, dockerfile] = await Promise.all([
       fs.readFile(path.join(repoRoot, 'scripts', 'package-release.mjs'), 'utf8'),
@@ -82,6 +89,9 @@ describe('Bundled CLI & Package Seam', () => {
     expect(releaseScript).toContain("['-r', '-q', '-y'");
     expect(releaseScript).not.toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'docker-compose\.yml'/);
     expect(releaseScript).toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'templates'/);
+    expect(dockerfile).not.toMatch(
+      /FROM\s+[^\n]*AS\s+builder[\s\S]*COPY\s+templates\s+\.\/templates[\s\S]*FROM\s+[^\n]*AS\s+runner/,
+    );
     expect(dockerfile).toMatch(/FROM\s+[^\n]*AS\s+runner[\s\S]*COPY\s+templates\s+\.\/templates/);
 
     const [binContent, indexContent, dtsContent] = await Promise.all([
@@ -94,10 +104,11 @@ describe('Bundled CLI & Package Seam', () => {
     expect(indexContent.length).toBeGreaterThan(0);
     expect(dtsContent.length).toBeGreaterThan(0);
 
-    const publicExports = (await import(pathToFileURL(indexJsPath).href)) as Record<
-      string,
-      unknown
-    >;
+    const publicExports: unknown = await import(pathToFileURL(indexJsPath).href);
+    expect(isRecord(publicExports)).toBe(true);
+    if (!isRecord(publicExports)) {
+      throw new Error('Expected built package entrypoint to export an object');
+    }
     expect('greet' in publicExports).toBe(false);
     expect(typeof publicExports['createLazyLogger']).toBe('function');
     expect(typeof publicExports['disconnectPrismaClient']).toBe('function');
@@ -149,9 +160,9 @@ describe('Bundled CLI & Package Seam', () => {
     const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-bundle-nolog-'));
     tempDirs.push(tempCwd);
 
-    const pkg = JSON.parse(await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8')) as {
-      version: string;
-    };
+    const pkg = z
+      .object({ version: z.string() })
+      .parse(JSON.parse(await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8')));
     const { stdout: versionOut } = await runBundledCli(['--version'], { cwd: tempCwd });
     expect(versionOut.trim()).toBe(pkg.version);
 
@@ -216,12 +227,13 @@ describe('Bundled CLI & Package Seam', () => {
     expect(stdout).toContain('MockForge project initialized successfully.');
     expect(stderr).not.toContain('DEP0190');
 
-    const [envContent, composeContent] = await Promise.all([
+    const [envContent, composeContent, rawTemplate] = await Promise.all([
       fs.readFile(path.join(tempCwd, '.env'), 'utf8'),
       fs.readFile(path.join(tempCwd, 'docker-compose.yml'), 'utf8'),
+      fs.readFile(path.join(repoRoot, 'templates', 'docker-compose.postgres.yml'), 'utf8'),
     ]);
     expect(envContent).toContain('DATABASE_URL=');
-    expect(composeContent).toBe(DEFAULT_DOCKER_COMPOSE_TEMPLATE);
+    expect(composeContent).toBe(rawTemplate.replaceAll('\r\n', '\n'));
     expect(composeContent).toContain('postgres:17-alpine');
   }, 30_000);
 
@@ -246,19 +258,21 @@ describe('Bundled CLI & Package Seam', () => {
       { cwd: repoRoot, env: process.env, timeout: 15_000 },
     );
 
-    const releaseInfo = JSON.parse(releaseTemplateJson) as {
-      entries: string[];
-      constant: string;
-      read: string;
-    };
+    const releaseInfo = z
+      .object({
+        entries: z.array(z.string()),
+        constant: z.string(),
+        read: z.string(),
+      })
+      .parse(JSON.parse(releaseTemplateJson));
     const generatedCompose = await fs.readFile(path.join(tempDir, 'docker-compose.yml'), 'utf8');
 
     expect(releaseInfo.entries).toContain('templates');
-    expect(DEFAULT_DOCKER_COMPOSE_TEMPLATE).toBe(templateAsset);
+    expect(getDefaultDockerComposeTemplate()).toBe(templateAsset);
+    expect(readPostgresDockerComposeTemplate()).toBe(templateAsset);
     expect(releaseInfo.constant).toBe(templateAsset);
     expect(releaseInfo.read).toBe(templateAsset);
     expect(generatedCompose).toBe(templateAsset);
-    expect(generatedCompose).toBe(DEFAULT_DOCKER_COMPOSE_TEMPLATE);
     expect(generatedCompose).toContain('postgres:17-alpine');
     expect(generatedCompose).not.toContain('Dockerfile');
     expect(generatedCompose).not.toContain('build:');

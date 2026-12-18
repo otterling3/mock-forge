@@ -60,8 +60,10 @@ describe('Environment Validation Seam (parseEnv)', () => {
       parseEnv({});
     } catch (error) {
       expect(error).toBeInstanceOf(ZodError);
-      const zodError = error as ZodError;
-      expect(zodError.issues.some((issue) => issue.path.join('.') === 'DATABASE_URL')).toBe(true);
+      if (!(error instanceof ZodError)) {
+        throw error;
+      }
+      expect(error.issues.some((issue) => issue.path.join('.') === 'DATABASE_URL')).toBe(true);
     }
   });
 
@@ -112,7 +114,10 @@ describe('Environment Validation Seam (parseEnv)', () => {
         fn();
       } catch (error) {
         expect(error).toBeInstanceOf(ZodError);
-        return (error as ZodError).issues.map((issue) => issue.message);
+        if (!(error instanceof ZodError)) {
+          throw error;
+        }
+        return error.issues.map((issue) => issue.message);
       }
       throw new Error('Expected ZodError');
     };

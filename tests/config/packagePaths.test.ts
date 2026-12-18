@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   findPackageRoot,
   getPackageVersion,
@@ -79,9 +80,9 @@ describe('Package Paths & Metadata Seam (packagePaths)', () => {
   });
 
   it('reads and validates the package version from package.json', async () => {
-    const pkg = JSON.parse(
-      await fs.readFile(path.join(EXPECTED_REPO_ROOT, 'package.json'), 'utf8'),
-    ) as { version: string };
+    const pkg = z
+      .object({ version: z.string() })
+      .parse(JSON.parse(await fs.readFile(path.join(EXPECTED_REPO_ROOT, 'package.json'), 'utf8')));
 
     expect(getPackageVersion()).toBe(pkg.version);
 

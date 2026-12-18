@@ -5,17 +5,18 @@ import { fileURLToPath } from 'node:url';
 const PACKAGE_NAME = 'mockforge';
 const PRISMA_CONFIG_FILES = ['prisma7.config.ts', 'prisma.config.ts'] as const;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function readPackageJson(packageJsonPath: string): Record<string, unknown> | undefined {
   try {
     const raw = fsSync.readFileSync(packageJsonPath, 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
+    return isRecord(parsed) ? parsed : undefined;
   } catch {
     return undefined;
   }
-  return undefined;
 }
 
 /**

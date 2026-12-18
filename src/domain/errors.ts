@@ -22,3 +22,10 @@ export class MockForgeError extends Error {
     this.code = code;
   }
 }
+
+/**
+ * Formats an unknown thrown value into a concise error message string.
+ */
+export function formatErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 import { runCli } from '../cli/program.js';
+import { formatErrorMessage } from '../domain/errors.js';
 import { Logger } from '../logging/Logger.js';
-
-function formatErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 async function main(): Promise<void> {
   try {

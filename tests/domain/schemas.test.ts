@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z, ZodError } from 'zod';
-import { MockForgeError } from '../../src/domain/errors.js';
+import { formatErrorMessage, MockForgeError } from '../../src/domain/errors.js';
 import {
   DEFAULT_ENDPOINT_ROW_RULES,
   formatZodError,
@@ -20,6 +20,14 @@ import {
 } from '../../src/domain/schemas.js';
 
 describe('Library API Seam — Domain Schemas and Field Spec Parsing', () => {
+  describe('formatErrorMessage', () => {
+    it('extracts Error.message and stringifies non-Error values', () => {
+      expect(formatErrorMessage(new Error('boom'))).toBe('boom');
+      expect(formatErrorMessage('plain failure')).toBe('plain failure');
+      expect(formatErrorMessage(42)).toBe('42');
+    });
+  });
+
   describe('formatZodIssues and formatZodError', () => {
     it('formats root and nested Zod issues consistently', () => {
       const schema = z.object({

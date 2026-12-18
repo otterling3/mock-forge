@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -183,5 +184,21 @@ describe('CLI Program Seam — init', () => {
 
     expect(failingRunnerResult.exitCode).toBe(1);
     expect(failingRunnerErr.output()).toContain('Migration P3009 failed');
+  });
+
+  it('does not read docker-compose.postgres.yml eagerly at module import time', async () => {
+    vi.resetModules();
+    const readFileSyncSpy = vi.spyOn(fsSync, 'readFileSync');
+
+    try {
+      await import('../../src/cli/commands/init.js');
+      const readTargets = readFileSyncSpy.mock.calls.map(([filePath]) => String(filePath));
+      expect(readTargets.some((target) => target.endsWith('docker-compose.postgres.yml'))).toBe(
+        false,
+      );
+    } finally {
+      readFileSyncSpy.mockRestore();
+      vi.resetModules();
+    }
   });
 });

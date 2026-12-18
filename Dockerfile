@@ -7,7 +7,6 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY prisma ./prisma
-COPY templates ./templates
 COPY prisma7.config.ts tsconfig.json tsup.config.ts ./
 COPY src ./src
 

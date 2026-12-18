@@ -22,15 +22,21 @@ import { FieldGeneratorRegistry } from '../generators/FieldGeneratorRegistry.js'
 import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
 
+/**
+ * Command input for creating a new Endpoint definition with its initial Fields.
+ */
 export interface AddEndpointCommandInput {
   method?: HttpMethod | undefined;
   path: string;
   count?: number | undefined;
   latencyMs?: number | undefined;
   errorRate?: number | undefined;
-  fields: CreateFieldInput[];
+  fields: readonly CreateFieldInput[];
 }
 
+/**
+ * Command input for configuring or updating an Endpoint's Response Override.
+ */
 export interface SetResponseOverrideCommandInput {
   method?: HttpMethod | undefined;
   path: string;
@@ -38,11 +44,17 @@ export interface SetResponseOverrideCommandInput {
   body?: JsonValue | undefined;
 }
 
+/**
+ * Command input for removing an Endpoint's active Response Override.
+ */
 export interface ClearResponseOverrideCommandInput {
   method?: HttpMethod | undefined;
   path: string;
 }
 
+/**
+ * Command input for updating an existing Endpoint's count, latency, or error rate.
+ */
 export interface UpdateEndpointCommandInput {
   method?: HttpMethod | undefined;
   path: string;
@@ -51,28 +63,43 @@ export interface UpdateEndpointCommandInput {
   errorRate?: number | undefined;
 }
 
+/**
+ * Command input identifying an Endpoint to delete.
+ */
 export interface RemoveEndpointCommandInput {
   method?: HttpMethod | undefined;
   path: string;
 }
 
+/**
+ * Command input for adding a single Field to an existing Endpoint.
+ */
 export interface AddFieldCommandInput {
   method?: HttpMethod | undefined;
   path: string;
   field: CreateFieldInput;
 }
 
+/**
+ * Command input for removing a named Field from an existing Endpoint.
+ */
 export interface RemoveFieldCommandInput {
   method?: HttpMethod | undefined;
   path: string;
   fieldName: string;
 }
 
+/**
+ * Optional method and path filter for `MockForgeService.generateDataset`.
+ */
 export interface GenerateDatasetFilter {
   endpoint?: string | undefined;
   method?: HttpMethod | undefined;
 }
 
+/**
+ * Generated synthetic Records keyed by `"<METHOD> <path>"`.
+ */
 export type GeneratedDataset = Record<string, MockRecord[]>;
 /**
  * Thin application facade coordinating Zod validation, repository persistence, record generation, and logging.

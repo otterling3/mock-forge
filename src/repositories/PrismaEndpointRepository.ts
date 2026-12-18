@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import {
   Prisma,
   type Endpoint,
@@ -8,6 +7,7 @@ import {
 import { MockForgeError } from '../domain/errors.js';
 import {
   fieldTypeSchema,
+  persistedHttpMethodSchema,
   type ValidatedAddFieldInput,
   type ValidatedClearResponseOverrideInput,
   type ValidatedCreateEndpointInput,
@@ -15,15 +15,8 @@ import {
   type ValidatedSetResponseOverrideInput,
   type ValidatedUpdateEndpointInput,
 } from '../domain/schemas.js';
-import {
-  HTTP_METHODS,
-  type EndpointDefinition,
-  type FieldDefinition,
-  type HttpMethod,
-} from '../domain/types.js';
+import type { EndpointDefinition, FieldDefinition, HttpMethod } from '../domain/types.js';
 import type { EndpointRepository } from './EndpointRepository.js';
-
-const persistedHttpMethodSchema = z.enum(HTTP_METHODS);
 
 type EndpointWithFieldsRow = Endpoint & { fields: Field[] };
 

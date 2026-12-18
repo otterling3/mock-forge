@@ -2,12 +2,15 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   createLazyLogger,
   Logger,
   type AppLogger,
   type LoggerStreamEntry,
 } from '../../src/logging/Logger.js';
+
+const logLineSchema = z.record(z.string(), z.unknown());
 
 describe('Logger', () => {
   const tempDirs: string[] = [];
@@ -71,7 +74,7 @@ describe('Logger', () => {
     logger.error('error event', new Error('boom'));
     Logger.closeIfInitialized();
 
-    const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const parsed = lines.map((line) => logLineSchema.parse(JSON.parse(line)));
     expect(parsed).toHaveLength(4);
     expect(parsed[0]).toMatchObject({ level: 'debug', msg: 'debug event', step: 1 });
     expect(parsed[1]).toMatchObject({ level: 'info', msg: 'info event', ok: true });
@@ -121,7 +124,7 @@ describe('Logger', () => {
     lazyWithStream.error('err event');
     Logger.closeIfInitialized();
 
-    const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    const parsed = lines.map((line) => logLineSchema.parse(JSON.parse(line)));
     expect(parsed).toHaveLength(4);
     expect(parsed[0]).toMatchObject({ level: 'warn', msg: 'deferred warning', reason: 'test' });
     expect(parsed[1]).toMatchObject({ level: 'debug', msg: 'after init' });

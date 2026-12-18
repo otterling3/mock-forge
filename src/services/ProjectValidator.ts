@@ -3,10 +3,14 @@ import { ZodError } from 'zod';
 import type { Env } from '../config/env.js';
 import { resolveMigrationsDir } from '../config/packagePaths.js';
 import { createPrismaClient } from '../database/prisma.js';
+import { formatErrorMessage } from '../domain/errors.js';
 import { formatZodIssues, validatePersistedEndpointRow } from '../domain/schemas.js';
 import { PrismaProjectDiagnosticsRepository } from '../repositories/PrismaProjectDiagnosticsRepository.js';
 import type { ProjectDiagnosticsRepository } from '../repositories/ProjectDiagnosticsRepository.js';
 
+/**
+ * Aggregated outcome produced by `ProjectValidator.validate`.
+ */
 export interface ValidationReport {
   readonly ok: boolean;
   readonly errors: readonly string[];
@@ -14,6 +18,9 @@ export interface ValidationReport {
   readonly endpointCount: number;
 }
 
+/**
+ * Mutable execution context shared sequentially across `ProjectValidationRule` checks.
+ */
 export interface ProjectValidationContext {
   cwd: string;
   validateEnv: () => Env;
@@ -24,16 +31,25 @@ export interface ProjectValidationContext {
   hasEndpointTables?: boolean;
 }
 
+/**
+ * Diagnostics and control-flow signal returned by a single `ProjectValidationRule`.
+ */
 export interface ProjectValidationRuleResult {
   readonly errors?: readonly string[];
   readonly warnings?: readonly string[];
   readonly stop?: boolean;
 }
 
+/**
+ * Pluggable validation step executed against a `ProjectValidationContext`.
+ */
 export type ProjectValidationRule = (
   context: ProjectValidationContext,
 ) => Promise<ProjectValidationRuleResult> | ProjectValidationRuleResult;
 
+/**
+ * Configuration options for constructing a `ProjectValidator` instance.
+ */
 export interface ProjectValidatorOptions {
   rules?: readonly ProjectValidationRule[];
   extraRules?: readonly ProjectValidationRule[];
@@ -75,9 +91,8 @@ const validateEnvironmentRule: ProjectValidationRule = (context) => {
       };
     }
 
-    const message = error instanceof Error ? error.message : String(error);
     return {
-      errors: [`Environment config invalid — ${message}`],
+      errors: [`Environment config invalid — ${formatErrorMessage(error)}`],
       stop: true,
     };
   }
@@ -95,9 +110,8 @@ const validateConnectivityRule: ProjectValidationRule = async (context) => {
     await diagnostics.checkConnectivity();
     return {};
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
     return {
-      errors: [message],
+      errors: [formatErrorMessage(error)],
       stop: true,
     };
   }

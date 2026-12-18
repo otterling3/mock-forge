@@ -31,7 +31,10 @@ type AssertEqual<T, U> = [T] extends [U] ? ([U] extends [T] ? true : false) : fa
 
 const _assertAddMethod: AssertEqual<AddEndpointCommandInput['method'], HttpMethod | undefined> =
   true;
-const _assertAddFields: AssertEqual<AddEndpointCommandInput['fields'], CreateFieldInput[]> = true;
+const _assertAddFields: AssertEqual<
+  AddEndpointCommandInput['fields'],
+  readonly CreateFieldInput[]
+> = true;
 const _assertOverrideBody: AssertEqual<
   SetResponseOverrideCommandInput['body'],
   JsonValue | undefined
@@ -80,13 +83,14 @@ describe('Library API Seam — Strictly Typed MockForgeService and Public Export
   });
 
   it('executes full lifecycle with strictly typed command inputs', async () => {
+    const readonlyFields: readonly CreateFieldInput[] = parseFieldSpecs('id:uuid,email:email');
     const addInput: AddEndpointCommandInput = {
       method: 'POST',
       path: 'users/',
       count: 2,
       latencyMs: 10,
       errorRate: 0.1,
-      fields: parseFieldSpecs('id:uuid,email:email'),
+      fields: readonlyFields,
     };
     const created = await service.addEndpoint(addInput);
     expect(created.method).toBe('POST');
