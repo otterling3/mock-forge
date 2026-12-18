@@ -5,13 +5,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_DOCKER_COMPOSE_TEMPLATE } from '../../src/cli/commands/init.js';
+import { z } from 'zod';
 import { runCli } from '../../src/cli/program.js';
-import type { CliLogger } from '../../src/cli/types.js';
+import { readPostgresDockerComposeTemplate } from '../../src/config/packagePaths.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { Logger } from '../../src/logging/Logger.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
+import { createBufferWriter, createSpyLogger } from '../helpers/io.js';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
@@ -19,25 +21,8 @@ const binPath = path.join(repoRoot, 'dist', 'bin', 'mockforge.js');
 const indexJsPath = path.join(repoRoot, 'dist', 'index.js');
 const indexDtsPath = path.join(repoRoot, 'dist', 'index.d.ts');
 
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSpyLogger() {
-  return {
-    debug: vi.fn<CliLogger['debug']>(),
-    info: vi.fn<CliLogger['info']>(),
-    warn: vi.fn<CliLogger['warn']>(),
-    error: vi.fn<CliLogger['error']>(),
-  };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 async function runBundledCli(
@@ -82,24 +67,31 @@ describe('Bundled CLI & Package Seam', () => {
 
   it('configures tsup build, bin entry, and emits dist/bin/mockforge.js with shebang and index declarations', async () => {
     const rawPkg = await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8');
-    const pkg = JSON.parse(rawPkg) as {
-      version?: string;
-      scripts?: Record<string, string>;
-      bin?: Record<string, string>;
-      dependencies?: Record<string, string>;
-    };
+    const pkg = z
+      .object({
+        version: z.string(),
+        scripts: z.record(z.string(), z.string()),
+        bin: z.record(z.string(), z.string()),
+        dependencies: z.record(z.string(), z.string()),
+      })
+      .parse(JSON.parse(rawPkg));
 
-    expect(pkg.version).toBe('0.3.1');
-    expect(pkg.dependencies?.['prisma']).toBeDefined();
-    expect(pkg.scripts?.['build']).toBe('tsup');
-    expect(pkg.bin?.['mockforge']).toBe('./dist/bin/mockforge.js');
+    expect(pkg.version.trim().length).toBeGreaterThan(0);
+    expect(pkg.dependencies['prisma']).toBeDefined();
+    expect(pkg.scripts['build']).toBe('tsup');
+    expect(pkg.bin['mockforge']).toBe('./dist/bin/mockforge.js');
 
-    const releaseScript = await fs.readFile(
-      path.join(repoRoot, 'scripts', 'package-release.mjs'),
-      'utf8',
-    );
+    const [releaseScript, dockerfile] = await Promise.all([
+      fs.readFile(path.join(repoRoot, 'scripts', 'package-release.mjs'), 'utf8'),
+      fs.readFile(path.join(repoRoot, 'Dockerfile'), 'utf8'),
+    ]);
     expect(releaseScript).toContain("['-r', '-q', '-y'");
     expect(releaseScript).not.toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'docker-compose\.yml'/);
+    expect(releaseScript).toMatch(/RELEASE_ENTRIES\s*=\s*\[[^\]]*'templates'/);
+    expect(dockerfile).not.toMatch(
+      /FROM\s+[^\n]*AS\s+builder[\s\S]*COPY\s+templates\s+\.\/templates[\s\S]*FROM\s+[^\n]*AS\s+runner/,
+    );
+    expect(dockerfile).toMatch(/FROM\s+[^\n]*AS\s+runner[\s\S]*COPY\s+templates\s+\.\/templates/);
 
     const [binContent, indexContent, dtsContent] = await Promise.all([
       fs.readFile(binPath, 'utf8'),
@@ -110,13 +102,70 @@ describe('Bundled CLI & Package Seam', () => {
     expect(binContent.startsWith('#!/usr/bin/env node\n')).toBe(true);
     expect(indexContent.length).toBeGreaterThan(0);
     expect(dtsContent.length).toBeGreaterThan(0);
+
+    const publicExports: unknown = await import(pathToFileURL(indexJsPath).href);
+    expect(isRecord(publicExports)).toBe(true);
+    if (!isRecord(publicExports)) {
+      throw new Error('Expected built package entrypoint to export an object');
+    }
+    expect('greet' in publicExports).toBe(false);
+    expect(typeof publicExports['createLazyLogger']).toBe('function');
+    expect(typeof publicExports['disconnectPrismaClient']).toBe('function');
+    expect(typeof publicExports['ProjectValidator']).toBe('function');
+    expect(typeof publicExports['ValidationReportError']).toBe('function');
+    expect(typeof publicExports['PrismaProjectDiagnosticsRepository']).toBe('function');
+    expect(dtsContent).not.toMatch(/\bgreet\b/);
+    expect(dtsContent).not.toMatch(/\bCliLogger\b/);
+    expect(dtsContent).toMatch(/\bAppLogger\b/);
+    expect(dtsContent).toMatch(/\bLoggerStreamEntry\b/);
+    expect(dtsContent).toMatch(/\bcreateLazyLogger\b/);
+    expect(dtsContent).toMatch(/\bdisconnectPrismaClient\b/);
+    expect(dtsContent).toMatch(/\bProjectValidator\b/);
+    expect(dtsContent).toMatch(/\bValidationReportError\b/);
+    expect(dtsContent).toMatch(/\bValidationReport\b/);
+    expect(dtsContent).toMatch(/\bProjectDiagnosticsRepository\b/);
+    expect(dtsContent).toMatch(/\bPrismaProjectDiagnosticsRepository\b/);
   });
 
-  it('executes bundled CLI --version and --help', async () => {
-    const { stdout: versionOut } = await runBundledCli(['--version']);
-    expect(versionOut.trim()).toBe('0.3.1');
+  it('executes runCli --version and --help without initializing Logger or creating logs on disk', async () => {
+    const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-runcli-nolog-'));
+    tempDirs.push(tempCwd);
+    const previousCwd = process.cwd();
+    Logger.closeIfInitialized();
 
-    const { stdout } = await runBundledCli(['--help']);
+    try {
+      process.chdir(tempCwd);
+
+      for (const args of [['--version'], ['--help']]) {
+        const out = createBufferWriter();
+        const err = createBufferWriter();
+        const result = await runCli(args, {
+          stdout: out.writer,
+          stderr: err.writer,
+        });
+
+        expect(result.exitCode).toBe(0);
+        expect(Logger.isInitialized()).toBe(false);
+        await expect(fs.access(path.join(tempCwd, 'logs'))).rejects.toThrow();
+        await expect(fs.access(path.join(tempCwd, 'logs', 'log.txt'))).rejects.toThrow();
+      }
+    } finally {
+      process.chdir(previousCwd);
+      Logger.closeIfInitialized();
+    }
+  });
+
+  it('executes bundled CLI --version and --help without creating a logs directory or log file', async () => {
+    const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-bundle-nolog-'));
+    tempDirs.push(tempCwd);
+
+    const pkg = z
+      .object({ version: z.string() })
+      .parse(JSON.parse(await fs.readFile(path.join(repoRoot, 'package.json'), 'utf8')));
+    const { stdout: versionOut } = await runBundledCli(['--version'], { cwd: tempCwd });
+    expect(versionOut.trim()).toBe(pkg.version);
+
+    const { stdout } = await runBundledCli(['--help'], { cwd: tempCwd });
 
     expect(stdout).toContain('Usage: mockforge');
     for (const commandName of [
@@ -130,9 +179,12 @@ describe('Bundled CLI & Package Seam', () => {
     ]) {
       expect(stdout).toContain(commandName);
     }
+
+    await expect(fs.access(path.join(tempCwd, 'logs'))).rejects.toThrow();
+    await expect(fs.access(path.join(tempCwd, 'logs', 'log.txt'))).rejects.toThrow();
   });
 
-  it('executes bundled CLI validate and endpoint list against PostgreSQL', async () => {
+  it('executes bundled CLI validate (from repo root and empty directory) and endpoint list against PostgreSQL', async () => {
     const testDbUrl = getTestDatabaseUrl();
 
     const validateResult = await runBundledCli(['validate'], {
@@ -143,6 +195,12 @@ describe('Bundled CLI & Package Seam', () => {
 
     const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-bundle-'));
     tempDirs.push(tempCwd);
+
+    const emptyDirValidateResult = await runBundledCli(['validate'], {
+      cwd: tempCwd,
+      env: { DATABASE_URL: testDbUrl },
+    });
+    expect(emptyDirValidateResult.stdout).toContain('Validation passed');
 
     const addResult = await runBundledCli(
       ['endpoint', 'add', '/bundle-users', '--fields', 'id:uuid,email:email', '--count', '2'],
@@ -159,7 +217,7 @@ describe('Bundled CLI & Package Seam', () => {
     });
     expect(listResult.stdout).toContain('GET');
     expect(listResult.stdout).toContain('/bundle-users');
-  });
+  }, 30_000);
 
   it('executes bundled CLI init from an empty directory without shell or .bin shim errors', async () => {
     const testDbUrl = getTestDatabaseUrl();
@@ -174,33 +232,51 @@ describe('Bundled CLI & Package Seam', () => {
     expect(stdout).toContain('MockForge project initialized successfully.');
     expect(stderr).not.toContain('DEP0190');
 
-    const [envContent, composeContent] = await Promise.all([
+    const [envContent, composeContent, rawTemplate] = await Promise.all([
       fs.readFile(path.join(tempCwd, '.env'), 'utf8'),
       fs.readFile(path.join(tempCwd, 'docker-compose.yml'), 'utf8'),
+      fs.readFile(path.join(repoRoot, 'templates', 'docker-compose.postgres.yml'), 'utf8'),
     ]);
     expect(envContent).toContain('DATABASE_URL=');
+    expect(composeContent).toBe(rawTemplate.replaceAll('\r\n', '\n'));
     expect(composeContent).toContain('postgres:17-alpine');
   }, 30_000);
 
-  it('writes a Postgres-only docker-compose.yml matching DEFAULT_DOCKER_COMPOSE_TEMPLATE in package-release.mjs', async () => {
+  it('writes a Postgres-only docker-compose.yml matching templates/docker-compose.postgres.yml across init and package-release.mjs', async () => {
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-release-compose-'));
     tempDirs.push(tempDir);
+
+    const templateAsset = (
+      await fs.readFile(path.join(repoRoot, 'templates', 'docker-compose.postgres.yml'), 'utf8')
+    ).replaceAll('\r\n', '\n');
 
     const releaseScriptUrl = pathToFileURL(
       path.join(repoRoot, 'scripts', 'package-release.mjs'),
     ).href;
-    await execFileAsync(
+    const { stdout: releaseTemplateJson } = await execFileAsync(
       process.execPath,
       [
         '--input-type=module',
         '-e',
-        `import { writeReleaseDockerCompose } from ${JSON.stringify(releaseScriptUrl)}; writeReleaseDockerCompose(${JSON.stringify(tempDir)});`,
+        `import { RELEASE_ENTRIES, RELEASE_DOCKER_COMPOSE_TEMPLATE, readReleaseDockerComposeTemplate, writeReleaseDockerCompose } from ${JSON.stringify(releaseScriptUrl)}; writeReleaseDockerCompose(${JSON.stringify(tempDir)}); process.stdout.write(JSON.stringify({ entries: RELEASE_ENTRIES, constant: RELEASE_DOCKER_COMPOSE_TEMPLATE, read: readReleaseDockerComposeTemplate(${JSON.stringify(repoRoot)}) }));`,
       ],
       { cwd: repoRoot, env: process.env, timeout: 15_000 },
     );
 
+    const releaseInfo = z
+      .object({
+        entries: z.array(z.string()),
+        constant: z.string(),
+        read: z.string(),
+      })
+      .parse(JSON.parse(releaseTemplateJson));
     const generatedCompose = await fs.readFile(path.join(tempDir, 'docker-compose.yml'), 'utf8');
-    expect(generatedCompose).toBe(DEFAULT_DOCKER_COMPOSE_TEMPLATE);
+
+    expect(releaseInfo.entries).toContain('templates');
+    expect(readPostgresDockerComposeTemplate()).toBe(templateAsset);
+    expect(releaseInfo.constant).toBe(templateAsset);
+    expect(releaseInfo.read).toBe(templateAsset);
+    expect(generatedCompose).toBe(templateAsset);
     expect(generatedCompose).toContain('postgres:17-alpine');
     expect(generatedCompose).not.toContain('Dockerfile');
     expect(generatedCompose).not.toContain('build:');

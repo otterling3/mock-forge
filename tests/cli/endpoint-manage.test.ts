@@ -1,31 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runCli } from '../../src/cli/program.js';
-import type { CliDependencies, CliLogger } from '../../src/cli/types.js';
+import type { CliDependencies } from '../../src/cli/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, resetTestDatabase } from '../helpers/db.js';
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSilentLogger(): CliLogger {
-  return {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-  };
-}
+import { createBufferWriter, createSilentLogger } from '../helpers/io.js';
 
 describe('CLI Program Seam — endpoint update and remove', () => {
   let prisma: PrismaClient;
@@ -321,6 +301,7 @@ describe('CLI Program Seam — endpoint update and remove', () => {
 
       expect(result.exitCode).toBe(1);
       expect(updateDeps.getStderr().trim().length).toBeGreaterThan(0);
+      expect(updateDeps.getStderr()).not.toMatch(/--count|--latency|--error-rate/);
 
       const persisted = await prisma.endpoint.findUnique({
         where: { method_path: { method: 'GET', path: '/users' } },

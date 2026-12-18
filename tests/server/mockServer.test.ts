@@ -2,34 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { Logger } from '../../src/logging/Logger.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
-import { createMockServer, type ServerLogger } from '../../src/server/createMockServer.js';
+import { createMockServer } from '../../src/server/createMockServer.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, resetTestDatabase } from '../helpers/db.js';
-
-interface LoggedEntry {
-  level: 'debug' | 'info' | 'warn' | 'error';
-  message: string;
-  meta?: unknown;
-}
-
-function createCapturingLogger() {
-  const entries: LoggedEntry[] = [];
-  const logger: ServerLogger = {
-    debug(message, meta) {
-      entries.push({ level: 'debug', message, meta });
-    },
-    info(message, meta) {
-      entries.push({ level: 'info', message, meta });
-    },
-    warn(message, meta) {
-      entries.push({ level: 'warn', message, meta });
-    },
-    error(message, meta) {
-      entries.push({ level: 'error', message, meta });
-    },
-  };
-  return { logger, entries };
-}
+import { createCapturingLogger } from '../helpers/io.js';
 
 describe('Mock HTTP Server Seam (createMockServer)', () => {
   let prisma: PrismaClient;
@@ -454,8 +430,11 @@ describe('Mock HTTP Server Seam (createMockServer)', () => {
   });
 
   it('uses default sleep, random, and Logger.getInstance() when optional hooks are omitted', async () => {
+    Logger.closeIfInitialized();
     const repository = new PrismaEndpointRepository(prisma);
     const service = new MockForgeService(repository);
+    expect(Logger.isInitialized()).toBe(true);
+
     await service.addEndpoint({
       method: 'GET',
       path: '/defaults',
@@ -475,9 +454,10 @@ describe('Mock HTTP Server Seam (createMockServer)', () => {
       expect(res.statusCode).toBe(500);
       expect(res.json()).toEqual({ error: 'Simulated mock server error' });
       expect(elapsedMs).toBeGreaterThanOrEqual(5);
+      expect(Logger.isInitialized()).toBe(true);
     } finally {
       await server.close();
-      Logger.getInstance().close();
+      Logger.closeIfInitialized();
     }
   });
 });

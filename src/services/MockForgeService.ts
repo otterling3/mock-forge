@@ -11,75 +11,101 @@ import {
   type ValidatedEndpointTarget,
 } from '../domain/schemas.js';
 import { MockForgeError } from '../domain/errors.js';
-import type { EndpointDefinition, HttpMethod, MockRecord } from '../domain/types.js';
+import type {
+  CreateFieldInput,
+  EndpointDefinition,
+  HttpMethod,
+  JsonValue,
+  MockRecord,
+} from '../domain/types.js';
 import { FieldGeneratorRegistry } from '../generators/FieldGeneratorRegistry.js';
-import { Logger } from '../logging/Logger.js';
+import { Logger, type AppLogger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
 
-export type ServiceLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
-
-export interface AddEndpointCommandInput {
-  method?: unknown;
-  path: unknown;
-  count?: unknown;
-  latencyMs?: unknown;
-  errorRate?: unknown;
-  fields: unknown;
+/**
+ * Target Endpoint identifier shared across service command inputs.
+ */
+export interface EndpointTargetCommandInput {
+  method?: HttpMethod | undefined;
+  path: string;
 }
 
-export interface SetResponseOverrideCommandInput {
-  method?: unknown;
-  path: unknown;
-  status?: unknown;
-  body?: unknown;
+/**
+ * Optional Endpoint generation and simulation settings shared across create and update inputs.
+ */
+export interface EndpointSettingsCommandInput {
+  count?: number | undefined;
+  latencyMs?: number | undefined;
+  errorRate?: number | undefined;
 }
 
-export interface ClearResponseOverrideCommandInput {
-  method?: unknown;
-  path: unknown;
+/**
+ * Command input for creating a new Endpoint definition with its initial Fields.
+ */
+export interface AddEndpointCommandInput
+  extends EndpointTargetCommandInput, EndpointSettingsCommandInput {
+  fields: readonly CreateFieldInput[];
 }
 
-export interface UpdateEndpointCommandInput {
-  method?: unknown;
-  path: unknown;
-  count?: unknown;
-  latencyMs?: unknown;
-  errorRate?: unknown;
+/**
+ * Command input for configuring or updating an Endpoint's Response Override.
+ */
+export interface SetResponseOverrideCommandInput extends EndpointTargetCommandInput {
+  status?: number | undefined;
+  body?: JsonValue | undefined;
 }
 
-export interface RemoveEndpointCommandInput {
-  method?: unknown;
-  path: unknown;
+/**
+ * Command input for removing an Endpoint's active Response Override.
+ */
+export type ClearResponseOverrideCommandInput = EndpointTargetCommandInput;
+
+/**
+ * Command input for updating an existing Endpoint's count, latency, or error rate.
+ */
+export type UpdateEndpointCommandInput = EndpointTargetCommandInput & EndpointSettingsCommandInput;
+
+/**
+ * Command input identifying an Endpoint to delete.
+ */
+export type RemoveEndpointCommandInput = EndpointTargetCommandInput;
+
+/**
+ * Command input for adding a single Field to an existing Endpoint.
+ */
+export interface AddFieldCommandInput extends EndpointTargetCommandInput {
+  field: CreateFieldInput;
 }
 
-export interface AddFieldCommandInput {
-  method?: unknown;
-  path: unknown;
-  field: unknown;
+/**
+ * Command input for removing a named Field from an existing Endpoint.
+ */
+export interface RemoveFieldCommandInput extends EndpointTargetCommandInput {
+  fieldName: string;
 }
 
-export interface RemoveFieldCommandInput {
-  method?: unknown;
-  path: unknown;
-  fieldName: unknown;
-}
-
+/**
+ * Optional method and path filter for `MockForgeService.generateDataset`.
+ */
 export interface GenerateDatasetFilter {
-  endpoint?: unknown;
-  method?: unknown;
+  endpoint?: string | undefined;
+  method?: HttpMethod | undefined;
 }
 
+/**
+ * Generated synthetic Records keyed by `"<METHOD> <path>"`.
+ */
 export type GeneratedDataset = Record<string, MockRecord[]>;
 /**
  * Thin application facade coordinating Zod validation, repository persistence, record generation, and logging.
  */
 export class MockForgeService {
-  private readonly logger: ServiceLogger;
+  private readonly logger: AppLogger;
   private readonly generatorRegistry: FieldGeneratorRegistry;
 
   public constructor(
     private readonly repository: EndpointRepository,
-    logger?: ServiceLogger,
+    logger?: AppLogger,
     generatorRegistry?: FieldGeneratorRegistry,
   ) {
     this.logger = logger ?? Logger.getInstance();

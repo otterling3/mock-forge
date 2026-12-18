@@ -4,39 +4,12 @@ import path from 'node:path';
 import { Client as PgClient } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runCli } from '../../src/cli/program.js';
-import type { CliDependencies, CliLogger } from '../../src/cli/types.js';
+import type { CliDependencies } from '../../src/cli/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createCapturingLogger() {
-  const warnings: Array<{ message: string; meta?: unknown }> = [];
-  const errors: Array<{ message: string; meta?: unknown }> = [];
-  const logger: CliLogger = {
-    debug() {},
-    info() {},
-    warn(message: string, meta?: unknown) {
-      warnings.push({ message, meta });
-    },
-    error(message: string, meta?: unknown) {
-      errors.push({ message, meta });
-    },
-  };
-  return { logger, warnings, errors };
-}
+import { createBufferWriter, createCapturingLogger } from '../helpers/io.js';
 
 describe('CLI Program Seam — validate', () => {
   let prisma: PrismaClient;
@@ -258,6 +231,59 @@ describe('CLI Program Seam — validate', () => {
         `DELETE FROM "_prisma_migrations" WHERE "id" = $1`,
         failedMigrationId,
       );
+    }
+  });
+
+  it('falls back to the MockForge package root migrations directory when validate runs from an external directory', async () => {
+    const emptyCwd = await createTempCwd();
+    const baseUrl = getTestDatabaseUrl();
+    const parsed = new URL(baseUrl);
+    const customDbName = 'mockforge_test_t21_fallback';
+    const pgClient = new PgClient({ connectionString: baseUrl });
+    await pgClient.connect();
+
+    try {
+      await pgClient.query(`DROP DATABASE IF EXISTS "${customDbName}"`);
+      await pgClient.query(`CREATE DATABASE "${customDbName}"`);
+
+      const customUrl = new URL(parsed.toString());
+      customUrl.pathname = `/${customDbName}`;
+
+      const customPg = new PgClient({ connectionString: customUrl.toString() });
+      await customPg.connect();
+      try {
+        await customPg.query(`
+          CREATE TABLE "_prisma_migrations" (
+            "id" VARCHAR(36) PRIMARY KEY,
+            "checksum" VARCHAR(64) NOT NULL,
+            "finished_at" TIMESTAMPTZ,
+            "migration_name" VARCHAR(255) NOT NULL,
+            "logs" TEXT,
+            "rolled_back_at" TIMESTAMPTZ,
+            "started_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
+            "applied_steps_count" INTEGER NOT NULL DEFAULT 0
+          );
+          INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "applied_steps_count")
+          VALUES ('00000000-0000-0000-0000-000000000777', 'abcd', NOW(), '20260101000000_custom', 1);
+        `);
+      } finally {
+        await customPg.end();
+      }
+
+      const fallbackCtx = createTestDeps({
+        cwd: emptyCwd,
+        envSource: {
+          DATABASE_URL: customUrl.toString(),
+          NODE_ENV: 'test',
+        },
+      });
+
+      const result = await runCli(['validate'], fallbackCtx.deps);
+      expect(result.exitCode).toBe(1);
+      expect(fallbackCtx.getStderr()).toContain('20261216050132_init');
+    } finally {
+      await pgClient.query(`DROP DATABASE IF EXISTS "${customDbName}"`);
+      await pgClient.end();
     }
   });
 

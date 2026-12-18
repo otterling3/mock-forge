@@ -1,6 +1,5 @@
 import type { Command } from 'commander';
-import { z } from 'zod';
-import { preprocessNumericInput } from '../../domain/schemas.js';
+import { hostSchema, portSchema } from '../../config/env.js';
 import { createMockServer } from '../../server/createMockServer.js';
 import type { CliContext, ServerStartOptions } from '../types.js';
 
@@ -18,17 +17,6 @@ export interface StartMockServerRuntimeOptions extends ServerStartOptions {
   signals?: SignalTarget;
   onReady?: (address: string) => void;
 }
-
-const hostSchema = z.string().trim().min(1, { error: 'Host must not be empty' });
-
-const portSchema = z.preprocess(
-  preprocessNumericInput,
-  z
-    .number({ error: 'Port must be an integer between 1 and 65535' })
-    .int({ error: 'Port must be an integer between 1 and 65535' })
-    .min(1, { error: 'Port must be between 1 and 65535' })
-    .max(65535, { error: 'Port must be between 1 and 65535' }),
-);
 
 /**
  * Starts the Fastify mock HTTP server and waits for SIGINT/SIGTERM for graceful shutdown.

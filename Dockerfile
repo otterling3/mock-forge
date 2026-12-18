@@ -26,6 +26,7 @@ RUN npm ci --omit=dev --ignore-scripts \
   && npm cache clean --force
 
 COPY prisma ./prisma
+COPY templates ./templates
 COPY prisma7.config.ts ./
 COPY --from=builder /app/dist ./dist
 

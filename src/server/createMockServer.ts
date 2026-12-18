@@ -1,15 +1,14 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { endpointPathSchema, httpMethodSchema } from '../domain/schemas.js';
-import { Logger } from '../logging/Logger.js';
+import { Logger, type AppLogger } from '../logging/Logger.js';
 import type { MockForgeService } from '../services/MockForgeService.js';
 
-export type ServerLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 export type SleepFn = (ms: number) => Promise<void>;
 export type RandomFn = () => number;
 
 export interface CreateMockServerOptions {
   service: MockForgeService;
-  logger?: ServerLogger;
+  logger?: AppLogger;
   sleep?: SleepFn;
   random?: RandomFn;
 }

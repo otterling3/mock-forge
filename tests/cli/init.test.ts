@@ -1,31 +1,12 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../../src/cli/program.js';
-import type { CliDependencies, CliLogger, MigrationRunnerOptions } from '../../src/cli/types.js';
+import type { CliDependencies, MigrationRunnerOptions } from '../../src/cli/types.js';
 import { getTestDatabaseUrl } from '../helpers/db.js';
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSilentLogger(): CliLogger {
-  return {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-  };
-}
+import { createBufferWriter, createSilentLogger } from '../helpers/io.js';
 
 describe('CLI Program Seam — init', () => {
   const tempDirs: string[] = [];
@@ -203,5 +184,21 @@ describe('CLI Program Seam — init', () => {
 
     expect(failingRunnerResult.exitCode).toBe(1);
     expect(failingRunnerErr.output()).toContain('Migration P3009 failed');
+  });
+
+  it('does not read docker-compose.postgres.yml eagerly at module import time', async () => {
+    vi.resetModules();
+    const readFileSyncSpy = vi.spyOn(fsSync, 'readFileSync');
+
+    try {
+      await import('../../src/cli/commands/init.js');
+      const readTargets = readFileSyncSpy.mock.calls.map(([filePath]) => String(filePath));
+      expect(readTargets.some((target) => target.endsWith('docker-compose.postgres.yml'))).toBe(
+        false,
+      );
+    } finally {
+      readFileSyncSpy.mockRestore();
+      vi.resetModules();
+    }
   });
 });

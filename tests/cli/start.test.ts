@@ -5,32 +5,12 @@ import { EventEmitter } from 'node:events';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startMockServer } from '../../src/cli/commands/start.js';
 import { runCli } from '../../src/cli/program.js';
-import type { CliDependencies, CliLogger, ServerStartOptions } from '../../src/cli/types.js';
+import type { CliDependencies, ServerStartOptions } from '../../src/cli/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
-
-function createBufferWriter() {
-  const chunks: string[] = [];
-  return {
-    writer: {
-      write(chunk: string) {
-        chunks.push(chunk);
-      },
-    },
-    output: () => chunks.join(''),
-  };
-}
-
-function createSilentLogger(): CliLogger {
-  return {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-  };
-}
+import { createBufferWriter, createSilentLogger } from '../helpers/io.js';
 
 describe('CLI Program Seam — start', () => {
   let prisma: PrismaClient;
@@ -169,6 +149,45 @@ describe('CLI Program Seam — start', () => {
     const failRes = await runCli(['start', '--host', '127.0.0.1', '--port', '3000'], failRun.deps);
     expect(failRes.exitCode).toBe(1);
     expect(failRun.getStderr()).toContain('listen EADDRINUSE');
+  });
+
+  it('validates --host and --port identically to parseEnv hostSchema and portSchema', async () => {
+    const startCalls: ServerStartOptions[] = [];
+    const trimmedRun = createTestDeps((options) => {
+      startCalls.push(options);
+      return Promise.resolve();
+    });
+    const trimmedRes = await runCli(
+      ['start', '--host', '  0.0.0.0  ', '--port', ' 4000 '],
+      trimmedRun.deps,
+    );
+    expect(trimmedRes.exitCode).toBe(0);
+    expect(startCalls[0]?.host).toBe('0.0.0.0');
+    expect(startCalls[0]?.port).toBe(4000);
+
+    const blankHostRun = createTestDeps(() => Promise.resolve());
+    const blankHostRes = await runCli(
+      ['start', '--host', '   ', '--port', '3000'],
+      blankHostRun.deps,
+    );
+    expect(blankHostRes.exitCode).toBe(1);
+    expect(blankHostRun.getStderr()).toContain('Host must not be empty');
+
+    for (const [badPort, expectedMessage] of [
+      ['   ', 'Port must be an integer between 1 and 65535'],
+      ['abc', 'Port must be an integer between 1 and 65535'],
+      ['3000.5', 'Port must be an integer between 1 and 65535'],
+      ['0', 'Port must be between 1 and 65535'],
+      ['65536', 'Port must be between 1 and 65535'],
+    ] as const) {
+      const badPortRun = createTestDeps(() => Promise.resolve());
+      const badPortRes = await runCli(
+        ['start', '--host', '127.0.0.1', '--port', badPort],
+        badPortRun.deps,
+      );
+      expect(badPortRes.exitCode).toBe(1);
+      expect(badPortRun.getStderr()).toContain(expectedMessage);
+    }
   });
 
   it('starts the real Fastify server over HTTP and shuts down gracefully on SIGTERM', async () => {

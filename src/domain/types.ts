@@ -28,6 +28,26 @@ export const FIELD_TYPES = [
 
 export type FieldType = (typeof FIELD_TYPES)[number];
 
+/**
+ * Primitive JSON scalar value.
+ */
+export type JsonPrimitive = string | number | boolean | null;
+
+/**
+ * JSON object mapping string keys to JSON values.
+ */
+export type JsonObject = { [key: string]: JsonValue };
+
+/**
+ * JSON array of JSON values.
+ */
+export type JsonArray = JsonValue[];
+
+/**
+ * Recursive union representing any valid JSON value.
+ */
+export type JsonValue = JsonPrimitive | JsonObject | JsonArray;
+
 export interface ResponseOverride {
   status: number;
   body: unknown;

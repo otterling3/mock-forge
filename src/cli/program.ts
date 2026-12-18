@@ -2,17 +2,19 @@ import { spawn } from 'node:child_process';
 import fsSync from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Command, CommanderError } from 'commander';
 import dotenv from 'dotenv';
 import { ZodError } from 'zod';
 import { parseEnv, type Env } from '../config/env.js';
+import { getPackageVersion, resolveMigrationCwd } from '../config/packagePaths.js';
 import { createPrismaClient, getPrismaClient } from '../database/prisma.js';
-import { MockForgeError } from '../domain/errors.js';
+import { formatErrorMessage, MockForgeError } from '../domain/errors.js';
+import { formatZodError } from '../domain/schemas.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { Logger } from '../logging/Logger.js';
+import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import { PrismaEndpointRepository } from '../repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../services/MockForgeService.js';
+import { ProjectValidator, ValidationReportError } from '../services/ProjectValidator.js';
 import { registerEndpointCommands } from './commands/endpoint.js';
 import { registerFieldCommands } from './commands/field.js';
 import { registerGenerateCommand } from './commands/generate.js';
@@ -24,7 +26,6 @@ import { InquirerPromptAdapter } from './prompts/PromptAdapter.js';
 import type {
   CliContext,
   CliDependencies,
-  CliLogger,
   CliRunResult,
   MigrationRunner,
   OutputWriter,
@@ -69,15 +70,6 @@ function isDatabaseConnectionError(error: unknown, visited = new Set<unknown>())
   return false;
 }
 
-function formatZodError(error: ZodError): string {
-  return error.issues
-    .map((issue) => {
-      const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
-      return `${path}${issue.message}`;
-    })
-    .join('; ');
-}
-
 function resolveEnvFromCwd(cwd: string): Env {
   const envPath = path.join(cwd, '.env');
   const fileVars = fsSync.existsSync(envPath)
@@ -88,45 +80,18 @@ function resolveEnvFromCwd(cwd: string): Env {
 }
 
 const moduleRequire = createRequire(import.meta.url);
-const PRISMA_CONFIG_FILES = ['prisma7.config.ts', 'prisma.config.ts'] as const;
-
-function hasPrismaConfig(dir: string): boolean {
-  return PRISMA_CONFIG_FILES.some((filename) => fsSync.existsSync(path.join(dir, filename)));
-}
 
 function resolvePrismaCliPath(): string {
   try {
     return moduleRequire.resolve('prisma/build/index.js');
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
+    const detail = formatErrorMessage(error);
     throw new MockForgeError(
       'DATABASE_ERROR',
       `Failed to locate Prisma CLI entrypoint ("prisma/build/index.js"): ${detail}`,
       { cause: error },
     );
   }
-}
-
-function findPackageRootWithPrismaConfig(): string | undefined {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
-  for (let depth = 0; depth < 6; depth += 1) {
-    if (hasPrismaConfig(dir)) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      break;
-    }
-    dir = parent;
-  }
-  return undefined;
-}
-
-function resolveMigrationCwd(cwd: string): string {
-  if (hasPrismaConfig(cwd)) {
-    return cwd;
-  }
-  return findPackageRootWithPrismaConfig() ?? cwd;
 }
 
 const defaultMigrationRunner: MigrationRunner = async ({ cwd, databaseUrl }) => {
@@ -183,7 +148,7 @@ function buildCliContext(
   deps: CliDependencies,
   onOwnedPrismaClient?: (client: PrismaClient) => void,
 ): CliContext {
-  const logger: CliLogger = deps.logger ?? Logger.getInstance();
+  const logger: AppLogger = deps.logger ?? createLazyLogger();
   const stdout: OutputWriter = deps.stdout ?? process.stdout;
   const stderr: OutputWriter = deps.stderr ?? process.stderr;
   const isInteractive = deps.isInteractive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -202,6 +167,7 @@ function buildCliContext(
   };
 
   const migrationRunner = deps.migrationRunner ?? defaultMigrationRunner;
+  const projectValidator = deps.projectValidator ?? new ProjectValidator();
 
   let resolvedService = deps.service;
 
@@ -229,6 +195,7 @@ function buildCliContext(
     serverStarter,
     validateEnv,
     migrationRunner,
+    projectValidator,
   };
 }
 
@@ -244,7 +211,7 @@ export function createCliProgram(
 
   program
     .description('MockForge CLI and local mock HTTP server generator')
-    .version('0.3.1')
+    .version(getPackageVersion())
     .exitOverride()
     .configureOutput({
       writeOut: (str) => context.stdout.write(str),
@@ -267,7 +234,7 @@ export function createCliProgram(
  * Executes the MockForge CLI program with the given user argument vector and returns an exit code.
  */
 export async function runCli(argv: string[], deps: CliDependencies = {}): Promise<CliRunResult> {
-  const logger: CliLogger = deps.logger ?? Logger.getInstance();
+  const logger: AppLogger = deps.logger ?? createLazyLogger();
   const stderr: OutputWriter = deps.stderr ?? process.stderr;
   let ownedPrisma: PrismaClient | undefined;
 
@@ -284,6 +251,17 @@ export async function runCli(argv: string[], deps: CliDependencies = {}): Promis
         return { exitCode: 0 };
       }
       return { exitCode: error.exitCode || 1 };
+    }
+
+    if (error instanceof ValidationReportError) {
+      for (const err of error.report.errors) {
+        stderr.write(`Error: ${err}\n`);
+      }
+      logger.warn('Validation failed', {
+        errorCount: error.report.errors.length,
+        errors: error.report.errors,
+      });
+      return { exitCode: 1 };
     }
 
     if (error instanceof ZodError) {
@@ -305,7 +283,7 @@ export async function runCli(argv: string[], deps: CliDependencies = {}): Promis
       return { exitCode: 1 };
     }
 
-    const message = error instanceof Error ? error.message : String(error);
+    const message = formatErrorMessage(error);
     logger.error('Unexpected CLI error', error);
     stderr.write(`Error: ${message}\n`);
     return { exitCode: 1 };

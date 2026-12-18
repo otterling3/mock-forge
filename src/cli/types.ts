@@ -1,9 +1,8 @@
 import type { Env } from '../config/env.js';
-import type { Logger } from '../logging/Logger.js';
+import type { AppLogger } from '../logging/Logger.js';
 import type { MockForgeService } from '../services/MockForgeService.js';
+import type { ProjectValidator } from '../services/ProjectValidator.js';
 import type { PromptAdapter } from './prompts/PromptAdapter.js';
-
-export type CliLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 
 export interface OutputWriter {
   write(chunk: string): void;
@@ -13,7 +12,7 @@ export interface ServerStartOptions {
   host: string;
   port: number;
   service: MockForgeService;
-  logger: CliLogger;
+  logger: AppLogger;
   stdout: OutputWriter;
 }
 
@@ -31,7 +30,7 @@ export type MigrationRunner = (options: MigrationRunnerOptions) => Promise<void>
  */
 export interface CliDependencies {
   service?: MockForgeService;
-  logger?: CliLogger;
+  logger?: AppLogger;
   stdout?: OutputWriter;
   stderr?: OutputWriter;
   isInteractive?: boolean;
@@ -41,6 +40,7 @@ export interface CliDependencies {
   envSource?: Record<string, string | undefined>;
   validateEnv?: () => Env;
   migrationRunner?: MigrationRunner;
+  projectValidator?: ProjectValidator;
 }
 
 export interface CliRunResult {
@@ -52,7 +52,7 @@ export interface CliRunResult {
  */
 export interface CliContext {
   getService(): MockForgeService;
-  logger: CliLogger;
+  logger: AppLogger;
   stdout: OutputWriter;
   stderr: OutputWriter;
   isInteractive: boolean;
@@ -61,4 +61,5 @@ export interface CliContext {
   serverStarter: ServerStarter;
   validateEnv(): Env;
   migrationRunner: MigrationRunner;
+  projectValidator: ProjectValidator;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { parseEnv } from '../../src/config/env.js';
+import { hostSchema, parseEnv, portSchema } from '../../src/config/env.js';
 
 describe('Environment Validation Seam (parseEnv)', () => {
   it('succeeds with only DATABASE_URL and applies defaults without requiring TEST_DATABASE_URL', () => {
@@ -59,8 +59,10 @@ describe('Environment Validation Seam (parseEnv)', () => {
       parseEnv({});
     } catch (error) {
       expect(error).toBeInstanceOf(ZodError);
-      const zodError = error as ZodError;
-      expect(zodError.issues.some((issue) => issue.path.join('.') === 'DATABASE_URL')).toBe(true);
+      if (!(error instanceof ZodError)) {
+        throw error;
+      }
+      expect(error.issues.some((issue) => issue.path.join('.') === 'DATABASE_URL')).toBe(true);
     }
   });
 
@@ -92,5 +94,64 @@ describe('Environment Validation Seam (parseEnv)', () => {
 
     expect(process.env['DATABASE_URL']).toBe(beforeDatabaseUrl);
     expect(process.env['HOST']).toBe(beforeHost);
+  });
+
+  it('exports shared hostSchema and portSchema from env config with matching error messages', () => {
+    expect(hostSchema.parse('  0.0.0.0  ')).toBe('0.0.0.0');
+    expect(portSchema.parse(' 8080 ')).toBe(8080);
+    expect(portSchema.parse(8080)).toBe(8080);
+
+    const base = {
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+    };
+
+    const getIssues = (fn: () => unknown): string[] => {
+      try {
+        fn();
+      } catch (error) {
+        expect(error).toBeInstanceOf(ZodError);
+        if (!(error instanceof ZodError)) {
+          throw error;
+        }
+        return error.issues.map((issue) => issue.message);
+      }
+      throw new Error('Expected ZodError');
+    };
+
+    expect(getIssues(() => hostSchema.parse('   '))).toEqual(['Host must not be empty']);
+    expect(getIssues(() => parseEnv({ ...base, HOST: '   ' }))).toEqual(['Host must not be empty']);
+
+    expect(getIssues(() => portSchema.parse('   '))).toEqual([
+      'Port must be an integer between 1 and 65535',
+    ]);
+    expect(getIssues(() => parseEnv({ ...base, PORT: '   ' }))).toEqual([
+      'Port must be an integer between 1 and 65535',
+    ]);
+
+    expect(getIssues(() => portSchema.parse('abc'))).toEqual([
+      'Port must be an integer between 1 and 65535',
+    ]);
+    expect(getIssues(() => parseEnv({ ...base, PORT: 'abc' }))).toEqual([
+      'Port must be an integer between 1 and 65535',
+    ]);
+
+    expect(getIssues(() => portSchema.parse('3000.5'))).toEqual([
+      'Port must be an integer between 1 and 65535',
+    ]);
+    expect(getIssues(() => parseEnv({ ...base, PORT: '3000.5' }))).toEqual([
+      'Port must be an integer between 1 and 65535',
+    ]);
+
+    expect(getIssues(() => portSchema.parse('0'))).toEqual(['Port must be between 1 and 65535']);
+    expect(getIssues(() => parseEnv({ ...base, PORT: '0' }))).toEqual([
+      'Port must be between 1 and 65535',
+    ]);
+
+    expect(getIssues(() => portSchema.parse('65536'))).toEqual([
+      'Port must be between 1 and 65535',
+    ]);
+    expect(getIssues(() => parseEnv({ ...base, PORT: '65536' }))).toEqual([
+      'Port must be between 1 and 65535',
+    ]);
   });
 });
