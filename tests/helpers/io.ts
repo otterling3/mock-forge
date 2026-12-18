@@ -1,8 +1,8 @@
 import { vi, type Mock } from 'vitest';
 import type { OutputWriter } from '../../src/cli/types.js';
-import type { Logger, LogLevel } from '../../src/logging/Logger.js';
+import type { AppLogger, LogLevel } from '../../src/logging/Logger.js';
 
-export type TestLogger = Pick<Logger, LogLevel>;
+export type TestLogger = AppLogger;
 
 export interface BufferWriter {
   readonly writer: OutputWriter;
@@ -16,14 +16,14 @@ export interface CapturedLogEntry {
 }
 
 export interface CapturingLogger {
-  readonly logger: TestLogger;
+  readonly logger: AppLogger;
   readonly entries: CapturedLogEntry[];
   readonly warnings: CapturedLogEntry[];
   readonly errors: CapturedLogEntry[];
 }
 
 export type SpyLogger = {
-  readonly [K in LogLevel]: Mock<Logger[K]>;
+  readonly [K in LogLevel]: Mock<AppLogger[K]>;
 };
 
 /**
@@ -43,9 +43,9 @@ export function createBufferWriter(): BufferWriter {
 }
 
 /**
- * Creates a no-op logger satisfying CLI, service, and server logger interfaces.
+ * Creates a no-op logger satisfying AppLogger.
  */
-export function createSilentLogger(): TestLogger {
+export function createSilentLogger(): AppLogger {
   return {
     debug(): void {},
     info(): void {},
@@ -99,9 +99,9 @@ export function createCapturingLogger(): CapturingLogger {
  */
 export function createSpyLogger(): SpyLogger {
   return {
-    debug: vi.fn<Logger['debug']>(),
-    info: vi.fn<Logger['info']>(),
-    warn: vi.fn<Logger['warn']>(),
-    error: vi.fn<Logger['error']>(),
+    debug: vi.fn<AppLogger['debug']>(),
+    info: vi.fn<AppLogger['info']>(),
+    warn: vi.fn<AppLogger['warn']>(),
+    error: vi.fn<AppLogger['error']>(),
   };
 }

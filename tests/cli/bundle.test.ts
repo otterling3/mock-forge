@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { DEFAULT_DOCKER_COMPOSE_TEMPLATE } from '../../src/cli/commands/init.js';
 import { runCli } from '../../src/cli/program.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { Logger } from '../../src/logging/Logger.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../../src/services/MockForgeService.js';
 import { createTestPrismaClient, getTestDatabaseUrl, resetTestDatabase } from '../helpers/db.js';
@@ -95,14 +96,50 @@ describe('Bundled CLI & Package Seam', () => {
       unknown
     >;
     expect('greet' in publicExports).toBe(false);
+    expect(typeof publicExports['createLazyLogger']).toBe('function');
     expect(dtsContent).not.toMatch(/\bgreet\b/);
+    expect(dtsContent).not.toMatch(/\bCliLogger\b/);
+    expect(dtsContent).toMatch(/\bAppLogger\b/);
+    expect(dtsContent).toMatch(/\bLoggerStreamEntry\b/);
+    expect(dtsContent).toMatch(/\bcreateLazyLogger\b/);
   });
 
-  it('executes bundled CLI --version and --help', async () => {
-    const { stdout: versionOut } = await runBundledCli(['--version']);
+  it('executes runCli --version and --help without initializing Logger or creating logs on disk', async () => {
+    const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-runcli-nolog-'));
+    tempDirs.push(tempCwd);
+    const previousCwd = process.cwd();
+    Logger.closeIfInitialized();
+
+    try {
+      process.chdir(tempCwd);
+
+      for (const args of [['--version'], ['--help']]) {
+        const out = createBufferWriter();
+        const err = createBufferWriter();
+        const result = await runCli(args, {
+          stdout: out.writer,
+          stderr: err.writer,
+        });
+
+        expect(result.exitCode).toBe(0);
+        expect(Logger.isInitialized()).toBe(false);
+        await expect(fs.access(path.join(tempCwd, 'logs'))).rejects.toThrow();
+        await expect(fs.access(path.join(tempCwd, 'logs', 'log.txt'))).rejects.toThrow();
+      }
+    } finally {
+      process.chdir(previousCwd);
+      Logger.closeIfInitialized();
+    }
+  });
+
+  it('executes bundled CLI --version and --help without creating a logs directory or log file', async () => {
+    const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-bundle-nolog-'));
+    tempDirs.push(tempCwd);
+
+    const { stdout: versionOut } = await runBundledCli(['--version'], { cwd: tempCwd });
     expect(versionOut.trim()).toBe('0.3.1');
 
-    const { stdout } = await runBundledCli(['--help']);
+    const { stdout } = await runBundledCli(['--help'], { cwd: tempCwd });
 
     expect(stdout).toContain('Usage: mockforge');
     for (const commandName of [
@@ -116,6 +153,9 @@ describe('Bundled CLI & Package Seam', () => {
     ]) {
       expect(stdout).toContain(commandName);
     }
+
+    await expect(fs.access(path.join(tempCwd, 'logs'))).rejects.toThrow();
+    await expect(fs.access(path.join(tempCwd, 'logs', 'log.txt'))).rejects.toThrow();
   });
 
   it('executes bundled CLI validate and endpoint list against PostgreSQL', async () => {
@@ -145,7 +185,7 @@ describe('Bundled CLI & Package Seam', () => {
     });
     expect(listResult.stdout).toContain('GET');
     expect(listResult.stdout).toContain('/bundle-users');
-  });
+  }, 30_000);
 
   it('executes bundled CLI init from an empty directory without shell or .bin shim errors', async () => {
     const testDbUrl = getTestDatabaseUrl();

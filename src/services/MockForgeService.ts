@@ -13,10 +13,8 @@ import {
 import { MockForgeError } from '../domain/errors.js';
 import type { EndpointDefinition, HttpMethod, MockRecord } from '../domain/types.js';
 import { FieldGeneratorRegistry } from '../generators/FieldGeneratorRegistry.js';
-import { Logger } from '../logging/Logger.js';
+import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
-
-export type ServiceLogger = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
 
 export interface AddEndpointCommandInput {
   method?: unknown;
@@ -74,15 +72,15 @@ export type GeneratedDataset = Record<string, MockRecord[]>;
  * Thin application facade coordinating Zod validation, repository persistence, record generation, and logging.
  */
 export class MockForgeService {
-  private readonly logger: ServiceLogger;
+  private readonly logger: AppLogger;
   private readonly generatorRegistry: FieldGeneratorRegistry;
 
   public constructor(
     private readonly repository: EndpointRepository,
-    logger?: ServiceLogger,
+    logger?: AppLogger,
     generatorRegistry?: FieldGeneratorRegistry,
   ) {
-    this.logger = logger ?? Logger.getInstance();
+    this.logger = logger ?? createLazyLogger();
     this.generatorRegistry = generatorRegistry ?? new FieldGeneratorRegistry();
   }
 
