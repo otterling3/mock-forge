@@ -40,7 +40,7 @@ export async function checkDatabaseConnectivity(
 }
 
 const globalForPrisma = globalThis as unknown as {
-  prisma?: PrismaClient;
+  prisma?: PrismaClient | undefined;
 };
 
 /**
@@ -53,10 +53,19 @@ export function getPrismaClient(): PrismaClient {
 
   const env = loadEnv();
   const client = createPrismaClient(env.DATABASE_URL);
-
-  if (env.NODE_ENV !== 'production') {
-    globalForPrisma.prisma = client;
-  }
+  globalForPrisma.prisma = client;
 
   return client;
+}
+
+/**
+ * Disconnects and clears the cached singleton PrismaClient, if initialized.
+ */
+export async function disconnectPrismaClient(): Promise<void> {
+  const client = globalForPrisma.prisma;
+  globalForPrisma.prisma = undefined;
+
+  if (client) {
+    await client.$disconnect();
+  }
 }
