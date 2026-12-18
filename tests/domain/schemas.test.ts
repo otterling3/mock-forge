@@ -2,12 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { z, ZodError } from 'zod';
 import { MockForgeError } from '../../src/domain/errors.js';
 import {
+  DEFAULT_ENDPOINT_ROW_RULES,
   formatZodError,
   formatZodIssues,
   parseFieldSpec,
   parseFieldSpecs,
   setResponseOverrideInputSchema,
   updateEndpointInputSchema,
+  validateEndpointRowFields,
+  validateEndpointRowMethod,
+  validateEndpointRowNumericSettings,
+  validateEndpointRowPath,
+  validateEndpointRowResponseOverride,
+  validatePersistedEndpointRow,
+  type EndpointRowRule,
+  type PersistedEndpointRow,
 } from '../../src/domain/schemas.js';
 
 describe('Library API Seam — Domain Schemas and Field Spec Parsing', () => {
@@ -110,6 +119,80 @@ describe('Library API Seam — Domain Schemas and Field Spec Parsing', () => {
         'At least one Endpoint setting (count, latency, or error rate) must be provided',
       );
       expect(formatted).not.toMatch(/--[a-z]/i);
+    });
+  });
+
+  describe('validatePersistedEndpointRow and EndpointRowRule composition', () => {
+    const validRow: PersistedEndpointRow = {
+      id: 'ep-1',
+      method: 'GET',
+      path: '/users',
+      count: 10,
+      latencyMs: 0,
+      errorRate: 0,
+      responseOverrideStatus: null,
+      responseOverrideBody: null,
+      fields: [{ name: 'id', fieldType: 'uuid' }],
+    };
+
+    it('exports the five default EndpointRowRule validators and collects all violations in one pass', () => {
+      expect(DEFAULT_ENDPOINT_ROW_RULES).toEqual([
+        validateEndpointRowMethod,
+        validateEndpointRowPath,
+        validateEndpointRowNumericSettings,
+        validateEndpointRowResponseOverride,
+        validateEndpointRowFields,
+      ]);
+
+      const corruptRow: PersistedEndpointRow = {
+        id: 'ep-bad',
+        method: 'options',
+        path: 'users/',
+        count: -1,
+        latencyMs: -2,
+        errorRate: 2,
+        responseOverrideStatus: 999,
+        responseOverrideBody: null,
+        fields: [
+          { name: '1bad', fieldType: 'email' },
+          { name: 'goodName', fieldType: 'email' },
+          { name: 'goodName', fieldType: 'unknownType' },
+        ],
+      };
+
+      const errors = validatePersistedEndpointRow(corruptRow, {
+        missingOverrideBodyIds: new Set(['ep-bad']),
+      });
+
+      expect(errors).toHaveLength(10);
+      expect(errors.some((e) => e.includes('Invalid HTTP method'))).toBe(true);
+      expect(errors.some((e) => e.includes('Path "users/" is not normalized'))).toBe(true);
+      expect(errors.some((e) => e.includes('Invalid count'))).toBe(true);
+      expect(errors.some((e) => e.includes('Invalid latencyMs'))).toBe(true);
+      expect(errors.some((e) => e.includes('Invalid errorRate'))).toBe(true);
+      expect(errors.some((e) => e.includes('Invalid response override status'))).toBe(true);
+      expect(errors.some((e) => e.includes('without a JSON response override body'))).toBe(true);
+      expect(errors.some((e) => e.includes('Invalid field name "1bad"'))).toBe(true);
+      expect(errors.some((e) => e.includes('Duplicate field name "goodName"'))).toBe(true);
+      expect(errors.some((e) => e.includes('unsupported Field Type "unknownType"'))).toBe(true);
+    });
+
+    it('supports custom EndpointRowRule lists without modifying existing rules', () => {
+      const noRootEndpointRule: EndpointRowRule = (endpoint, label) =>
+        endpoint.path === '/' ? [`${label}: Root path is disallowed by custom rule.`] : [];
+
+      const rootRow: PersistedEndpointRow = {
+        ...validRow,
+        path: '/',
+      };
+
+      expect(validatePersistedEndpointRow(rootRow)).toEqual([]);
+      expect(
+        validatePersistedEndpointRow(rootRow, {}, [
+          ...DEFAULT_ENDPOINT_ROW_RULES,
+          noRootEndpointRule,
+        ]),
+      ).toEqual(['Endpoint (ep-1) GET /: Root path is disallowed by custom rule.']);
     });
   });
 });

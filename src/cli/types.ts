@@ -1,6 +1,7 @@
 import type { Env } from '../config/env.js';
 import type { AppLogger } from '../logging/Logger.js';
 import type { MockForgeService } from '../services/MockForgeService.js';
+import type { ProjectValidator } from '../services/ProjectValidator.js';
 import type { PromptAdapter } from './prompts/PromptAdapter.js';
 
 export interface OutputWriter {
@@ -39,6 +40,7 @@ export interface CliDependencies {
   envSource?: Record<string, string | undefined>;
   validateEnv?: () => Env;
   migrationRunner?: MigrationRunner;
+  projectValidator?: ProjectValidator;
 }
 
 export interface CliRunResult {
@@ -59,4 +61,5 @@ export interface CliContext {
   serverStarter: ServerStarter;
   validateEnv(): Env;
   migrationRunner: MigrationRunner;
+  projectValidator: ProjectValidator;
 }

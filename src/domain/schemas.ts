@@ -290,30 +290,52 @@ export interface PersistedEndpointValidationContext {
 }
 
 /**
- * Validates all domain invariants on a persisted Endpoint row and its Field rows.
+ * Single invariant check executed against a persisted Endpoint row.
  */
-export function validatePersistedEndpointRow(
+export type EndpointRowRule = (
   endpoint: PersistedEndpointRow,
-  context: PersistedEndpointValidationContext = {},
-): string[] {
-  const errors: string[] = [];
-  const label = `Endpoint (${endpoint.id}) ${endpoint.method} ${endpoint.path}`;
+  label: string,
+  context: PersistedEndpointValidationContext,
+) => string[];
 
+/**
+ * Validates that a persisted Endpoint row uses a supported HTTP method.
+ */
+export function validateEndpointRowMethod(endpoint: PersistedEndpointRow, label: string): string[] {
   if (!(HTTP_METHODS as readonly string[]).includes(endpoint.method)) {
-    errors.push(
+    return [
       `${label}: Invalid HTTP method "${endpoint.method}". Expected one of ${HTTP_METHODS.join(', ')}.`,
-    );
+    ];
   }
+  return [];
+}
 
+/**
+ * Validates that a persisted Endpoint row has a valid, already-normalized path.
+ */
+export function validateEndpointRowPath(endpoint: PersistedEndpointRow, label: string): string[] {
   const pathResult = endpointPathSchema.safeParse(endpoint.path);
   if (!pathResult.success) {
     const detail = pathResult.error.issues.map((issue) => issue.message).join('; ');
-    errors.push(`${label}: Invalid path "${endpoint.path}" (${detail}).`);
-  } else if (normalizeEndpointPath(endpoint.path) !== endpoint.path) {
-    errors.push(
-      `${label}: Path "${endpoint.path}" is not normalized (expected "${normalizeEndpointPath(endpoint.path)}").`,
-    );
+    return [`${label}: Invalid path "${endpoint.path}" (${detail}).`];
   }
+
+  const normalizedPath = normalizeEndpointPath(endpoint.path);
+  if (normalizedPath !== endpoint.path) {
+    return [`${label}: Path "${endpoint.path}" is not normalized (expected "${normalizedPath}").`];
+  }
+
+  return [];
+}
+
+/**
+ * Validates `count`, `latencyMs`, and `errorRate` invariants on a persisted Endpoint row.
+ */
+export function validateEndpointRowNumericSettings(
+  endpoint: PersistedEndpointRow,
+  label: string,
+): string[] {
+  const errors: string[] = [];
 
   const countResult = countSchema.safeParse(endpoint.count);
   if (!countResult.success) {
@@ -335,6 +357,19 @@ export function validatePersistedEndpointRow(
       `${label}: Invalid errorRate (${endpoint.errorRate}); must be a finite number between 0 and 1.`,
     );
   }
+
+  return errors;
+}
+
+/**
+ * Validates paired Response Override status and JSON body invariants on a persisted Endpoint row.
+ */
+export function validateEndpointRowResponseOverride(
+  endpoint: PersistedEndpointRow,
+  label: string,
+  context: PersistedEndpointValidationContext,
+): string[] {
+  const errors: string[] = [];
 
   if (endpoint.responseOverrideStatus !== null) {
     const statusResult = responseStatusSchema.safeParse(endpoint.responseOverrideStatus);
@@ -363,7 +398,16 @@ export function validatePersistedEndpointRow(
     );
   }
 
+  return errors;
+}
+
+/**
+ * Validates Field name, uniqueness, and Field Type invariants on a persisted Endpoint row.
+ */
+export function validateEndpointRowFields(endpoint: PersistedEndpointRow, label: string): string[] {
+  const errors: string[] = [];
   const seenFieldNames = new Set<string>();
+
   for (const field of endpoint.fields) {
     const nameResult = fieldNameSchema.safeParse(field.name);
     if (!nameResult.success) {
@@ -385,6 +429,26 @@ export function validatePersistedEndpointRow(
   }
 
   return errors;
+}
+
+export const DEFAULT_ENDPOINT_ROW_RULES: readonly EndpointRowRule[] = [
+  validateEndpointRowMethod,
+  validateEndpointRowPath,
+  validateEndpointRowNumericSettings,
+  validateEndpointRowResponseOverride,
+  validateEndpointRowFields,
+];
+
+/**
+ * Validates all domain invariants on a persisted Endpoint row and its Field rows.
+ */
+export function validatePersistedEndpointRow(
+  endpoint: PersistedEndpointRow,
+  context: PersistedEndpointValidationContext = {},
+  rules: readonly EndpointRowRule[] = DEFAULT_ENDPOINT_ROW_RULES,
+): string[] {
+  const label = `Endpoint (${endpoint.id}) ${endpoint.method} ${endpoint.path}`;
+  return rules.flatMap((rule) => rule(endpoint, label, context));
 }
 
 /**

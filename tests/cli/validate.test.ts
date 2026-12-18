@@ -234,6 +234,59 @@ describe('CLI Program Seam — validate', () => {
     }
   });
 
+  it('falls back to the MockForge package root migrations directory when validate runs from an external directory', async () => {
+    const emptyCwd = await createTempCwd();
+    const baseUrl = getTestDatabaseUrl();
+    const parsed = new URL(baseUrl);
+    const customDbName = 'mockforge_test_t21_fallback';
+    const pgClient = new PgClient({ connectionString: baseUrl });
+    await pgClient.connect();
+
+    try {
+      await pgClient.query(`DROP DATABASE IF EXISTS "${customDbName}"`);
+      await pgClient.query(`CREATE DATABASE "${customDbName}"`);
+
+      const customUrl = new URL(parsed.toString());
+      customUrl.pathname = `/${customDbName}`;
+
+      const customPg = new PgClient({ connectionString: customUrl.toString() });
+      await customPg.connect();
+      try {
+        await customPg.query(`
+          CREATE TABLE "_prisma_migrations" (
+            "id" VARCHAR(36) PRIMARY KEY,
+            "checksum" VARCHAR(64) NOT NULL,
+            "finished_at" TIMESTAMPTZ,
+            "migration_name" VARCHAR(255) NOT NULL,
+            "logs" TEXT,
+            "rolled_back_at" TIMESTAMPTZ,
+            "started_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
+            "applied_steps_count" INTEGER NOT NULL DEFAULT 0
+          );
+          INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "applied_steps_count")
+          VALUES ('00000000-0000-0000-0000-000000000777', 'abcd', NOW(), '20260101000000_custom', 1);
+        `);
+      } finally {
+        await customPg.end();
+      }
+
+      const fallbackCtx = createTestDeps({
+        cwd: emptyCwd,
+        envSource: {
+          DATABASE_URL: customUrl.toString(),
+          NODE_ENV: 'test',
+        },
+      });
+
+      const result = await runCli(['validate'], fallbackCtx.deps);
+      expect(result.exitCode).toBe(1);
+      expect(fallbackCtx.getStderr()).toContain('20261216050132_init');
+    } finally {
+      await pgClient.query(`DROP DATABASE IF EXISTS "${customDbName}"`);
+      await pgClient.end();
+    }
+  });
+
   it('exits 1 and reports all detected invariant violations across corrupted persisted Endpoint and Field rows', async () => {
     const cwd = await createTempCwd();
 

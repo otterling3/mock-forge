@@ -100,11 +100,21 @@ describe('Bundled CLI & Package Seam', () => {
     >;
     expect('greet' in publicExports).toBe(false);
     expect(typeof publicExports['createLazyLogger']).toBe('function');
+    expect(typeof publicExports['disconnectPrismaClient']).toBe('function');
+    expect(typeof publicExports['ProjectValidator']).toBe('function');
+    expect(typeof publicExports['ValidationReportError']).toBe('function');
+    expect(typeof publicExports['PrismaProjectDiagnosticsRepository']).toBe('function');
     expect(dtsContent).not.toMatch(/\bgreet\b/);
     expect(dtsContent).not.toMatch(/\bCliLogger\b/);
     expect(dtsContent).toMatch(/\bAppLogger\b/);
     expect(dtsContent).toMatch(/\bLoggerStreamEntry\b/);
     expect(dtsContent).toMatch(/\bcreateLazyLogger\b/);
+    expect(dtsContent).toMatch(/\bdisconnectPrismaClient\b/);
+    expect(dtsContent).toMatch(/\bProjectValidator\b/);
+    expect(dtsContent).toMatch(/\bValidationReportError\b/);
+    expect(dtsContent).toMatch(/\bValidationReport\b/);
+    expect(dtsContent).toMatch(/\bProjectDiagnosticsRepository\b/);
+    expect(dtsContent).toMatch(/\bPrismaProjectDiagnosticsRepository\b/);
   });
 
   it('executes runCli --version and --help without initializing Logger or creating logs on disk', async () => {
