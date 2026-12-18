@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY prisma ./prisma
+COPY templates ./templates
 COPY prisma7.config.ts tsconfig.json tsup.config.ts ./
 COPY src ./src
 
@@ -26,6 +27,7 @@ RUN npm ci --omit=dev --ignore-scripts \
   && npm cache clean --force
 
 COPY prisma ./prisma
+COPY templates ./templates
 COPY prisma7.config.ts ./
 COPY --from=builder /app/dist ./dist
 

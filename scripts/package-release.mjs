@@ -4,43 +4,34 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 
-const RELEASE_ENTRIES = [
+export const RELEASE_ENTRIES = [
   'dist',
   'package.json',
   'package-lock.json',
   'prisma',
   'prisma7.config.ts',
+  'templates',
   '.env.example',
   'README.md',
 ];
 
-export const RELEASE_DOCKER_COMPOSE_TEMPLATE = [
-  'services:',
-  '  postgres:',
-  '    image: postgres:17-alpine',
-  '    environment:',
-  '      POSTGRES_USER: postgres',
-  '      POSTGRES_PASSWORD: postgres',
-  '      POSTGRES_DB: mockforge',
-  '    ports:',
-  "      - '5432:5432'",
-  '    volumes:',
-  '      - postgres_data:/var/lib/postgresql/data',
-  '    healthcheck:',
-  "      test: ['CMD-SHELL', 'pg_isready -U postgres -d mockforge']",
-  '      interval: 5s',
-  '      timeout: 5s',
-  '      retries: 5',
-  '',
-  'volumes:',
-  '  postgres_data:',
-  '',
-].join('\n');
+const DEFAULT_REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
-export function writeReleaseDockerCompose(stagingDir) {
+export function readReleaseDockerComposeTemplate(repoRoot = DEFAULT_REPO_ROOT) {
+  const templatePath = path.join(
+    path.resolve(repoRoot),
+    'templates',
+    'docker-compose.postgres.yml',
+  );
+  return fs.readFileSync(templatePath, 'utf8').replaceAll('\r\n', '\n');
+}
+
+export const RELEASE_DOCKER_COMPOSE_TEMPLATE = readReleaseDockerComposeTemplate();
+
+export function writeReleaseDockerCompose(stagingDir, repoRoot = DEFAULT_REPO_ROOT) {
   fs.writeFileSync(
     path.join(stagingDir, 'docker-compose.yml'),
-    RELEASE_DOCKER_COMPOSE_TEMPLATE,
+    readReleaseDockerComposeTemplate(repoRoot),
     'utf8',
   );
 }
@@ -129,7 +120,7 @@ export function buildReleaseZip(outputZipPath, repoRoot = process.cwd()) {
     }
 
     writeLaunchers(stagingDir);
-    writeReleaseDockerCompose(stagingDir);
+    writeReleaseDockerCompose(stagingDir, resolvedRoot);
 
     if (process.platform === 'win32') {
       runCommand('cmd.exe', ['/c', 'npm', 'ci', '--omit=dev', '--ignore-scripts'], {

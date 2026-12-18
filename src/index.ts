@@ -1,6 +1,6 @@
 export { createCliProgram, runCli } from './cli/program.js';
 export type { CliDependencies, CliLogger, CliRunResult } from './cli/types.js';
-export { envSchema, loadEnv, parseEnv, type Env } from './config/env.js';
+export { envSchema, hostSchema, loadEnv, parseEnv, portSchema, type Env } from './config/env.js';
 export { createPrismaClient, disconnectPrismaClient, getPrismaClient } from './database/prisma.js';
 export { MockForgeError, type MockForgeErrorCode } from './domain/errors.js';
 export { FIELD_TYPES, HTTP_METHODS } from './domain/types.js';

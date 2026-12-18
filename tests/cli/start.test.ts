@@ -151,6 +151,45 @@ describe('CLI Program Seam — start', () => {
     expect(failRun.getStderr()).toContain('listen EADDRINUSE');
   });
 
+  it('validates --host and --port identically to parseEnv hostSchema and portSchema', async () => {
+    const startCalls: ServerStartOptions[] = [];
+    const trimmedRun = createTestDeps((options) => {
+      startCalls.push(options);
+      return Promise.resolve();
+    });
+    const trimmedRes = await runCli(
+      ['start', '--host', '  0.0.0.0  ', '--port', ' 4000 '],
+      trimmedRun.deps,
+    );
+    expect(trimmedRes.exitCode).toBe(0);
+    expect(startCalls[0]?.host).toBe('0.0.0.0');
+    expect(startCalls[0]?.port).toBe(4000);
+
+    const blankHostRun = createTestDeps(() => Promise.resolve());
+    const blankHostRes = await runCli(
+      ['start', '--host', '   ', '--port', '3000'],
+      blankHostRun.deps,
+    );
+    expect(blankHostRes.exitCode).toBe(1);
+    expect(blankHostRun.getStderr()).toContain('Host must not be empty');
+
+    for (const [badPort, expectedMessage] of [
+      ['   ', 'Port must be an integer between 1 and 65535'],
+      ['abc', 'Port must be an integer between 1 and 65535'],
+      ['3000.5', 'Port must be an integer between 1 and 65535'],
+      ['0', 'Port must be between 1 and 65535'],
+      ['65536', 'Port must be between 1 and 65535'],
+    ] as const) {
+      const badPortRun = createTestDeps(() => Promise.resolve());
+      const badPortRes = await runCli(
+        ['start', '--host', '127.0.0.1', '--port', badPort],
+        badPortRun.deps,
+      );
+      expect(badPortRes.exitCode).toBe(1);
+      expect(badPortRun.getStderr()).toContain(expectedMessage);
+    }
+  });
+
   it('starts the real Fastify server over HTTP and shuts down gracefully on SIGTERM', async () => {
     const out = createBufferWriter();
     const logger = createSilentLogger();

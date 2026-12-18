@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Command } from 'commander';
+import { readPostgresDockerComposeTemplate } from '../../config/packagePaths.js';
 import { checkDatabaseConnectivity } from '../../database/prisma.js';
 import type { CliContext } from '../types.js';
 
@@ -12,28 +13,7 @@ const DEFAULT_ENV_TEMPLATE = [
   '',
 ].join('\n');
 
-export const DEFAULT_DOCKER_COMPOSE_TEMPLATE = [
-  'services:',
-  '  postgres:',
-  '    image: postgres:17-alpine',
-  '    environment:',
-  '      POSTGRES_USER: postgres',
-  '      POSTGRES_PASSWORD: postgres',
-  '      POSTGRES_DB: mockforge',
-  '    ports:',
-  "      - '5432:5432'",
-  '    volumes:',
-  '      - postgres_data:/var/lib/postgresql/data',
-  '    healthcheck:',
-  "      test: ['CMD-SHELL', 'pg_isready -U postgres -d mockforge']",
-  '      interval: 5s',
-  '      timeout: 5s',
-  '      retries: 5',
-  '',
-  'volumes:',
-  '  postgres_data:',
-  '',
-].join('\n');
+export const DEFAULT_DOCKER_COMPOSE_TEMPLATE = readPostgresDockerComposeTemplate();
 
 interface InitCommandOptions {
   force?: boolean;
