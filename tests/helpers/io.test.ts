@@ -1,7 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { CliLogger } from '../../src/cli/types.js';
-import type { ServerLogger } from '../../src/server/createMockServer.js';
-import type { ServiceLogger } from '../../src/services/MockForgeService.js';
+import type { AppLogger } from '../../src/logging/Logger.js';
 import {
   createBufferWriter,
   createCapturingLogger,
@@ -26,13 +24,11 @@ describe('Test I/O helpers', () => {
     expect(buffer.output()).toBe('hello mockforge\n');
   });
 
-  it('createSilentLogger provides no-op logger methods compatible with all layer logger interfaces', () => {
+  it('createSilentLogger provides no-op logger methods compatible with AppLogger', () => {
     const logger = createSilentLogger();
 
     expectTypeOf(logger).toExtend<TestLogger>();
-    expectTypeOf(logger).toExtend<CliLogger>();
-    expectTypeOf(logger).toExtend<ServerLogger>();
-    expectTypeOf(logger).toExtend<ServiceLogger>();
+    expectTypeOf(logger).toExtend<AppLogger>();
 
     expect(() => {
       logger.debug('debug msg');
@@ -75,14 +71,12 @@ describe('Test I/O helpers', () => {
     expect(capturing.errors).toEqual([{ level: 'error', message: 'e1', meta: { code: 'E_FAIL' } }]);
   });
 
-  it('createSpyLogger exposes Vitest mock functions for each log level and satisfies all layer logger interfaces', () => {
+  it('createSpyLogger exposes Vitest mock functions for each log level and satisfies AppLogger', () => {
     const logger = createSpyLogger();
 
     expectTypeOf(logger).toExtend<SpyLogger>();
     expectTypeOf(logger).toExtend<TestLogger>();
-    expectTypeOf(logger).toExtend<CliLogger>();
-    expectTypeOf(logger).toExtend<ServerLogger>();
-    expectTypeOf(logger).toExtend<ServiceLogger>();
+    expectTypeOf(logger).toExtend<AppLogger>();
 
     expect(vi.isMockFunction(logger.debug)).toBe(true);
     expect(vi.isMockFunction(logger.info)).toBe(true);

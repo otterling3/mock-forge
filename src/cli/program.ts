@@ -10,7 +10,7 @@ import { getPackageVersion, resolveMigrationCwd } from '../config/packagePaths.j
 import { createPrismaClient, getPrismaClient } from '../database/prisma.js';
 import { MockForgeError } from '../domain/errors.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { Logger } from '../logging/Logger.js';
+import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import { PrismaEndpointRepository } from '../repositories/PrismaEndpointRepository.js';
 import { MockForgeService } from '../services/MockForgeService.js';
 import { registerEndpointCommands } from './commands/endpoint.js';
@@ -24,7 +24,6 @@ import { InquirerPromptAdapter } from './prompts/PromptAdapter.js';
 import type {
   CliContext,
   CliDependencies,
-  CliLogger,
   CliRunResult,
   MigrationRunner,
   OutputWriter,
@@ -156,7 +155,7 @@ function buildCliContext(
   deps: CliDependencies,
   onOwnedPrismaClient?: (client: PrismaClient) => void,
 ): CliContext {
-  const logger: CliLogger = deps.logger ?? Logger.getInstance();
+  const logger: AppLogger = deps.logger ?? createLazyLogger();
   const stdout: OutputWriter = deps.stdout ?? process.stdout;
   const stderr: OutputWriter = deps.stderr ?? process.stderr;
   const isInteractive = deps.isInteractive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -240,7 +239,7 @@ export function createCliProgram(
  * Executes the MockForge CLI program with the given user argument vector and returns an exit code.
  */
 export async function runCli(argv: string[], deps: CliDependencies = {}): Promise<CliRunResult> {
-  const logger: CliLogger = deps.logger ?? Logger.getInstance();
+  const logger: AppLogger = deps.logger ?? createLazyLogger();
   const stderr: OutputWriter = deps.stderr ?? process.stderr;
   let ownedPrisma: PrismaClient | undefined;
 
