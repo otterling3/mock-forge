@@ -1,6 +1,10 @@
 import type { Command } from 'commander';
-import { MockForgeError } from '../../domain/errors.js';
 import { responseBodyJsonSchema, responseStatusSchema } from '../../domain/schemas.js';
+import {
+  parseCliHttpMethod,
+  parseCliResponseBody,
+  parseCliResponseStatus,
+} from '../parseCliInputs.js';
 import { resolveEndpointTargetInputs, zodPromptValidator } from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
 
@@ -64,13 +68,15 @@ export function registerResponseCommands(program: Command, context: CliContext):
               })
             : undefined;
 
-      const parsedBody = rawBody !== undefined ? responseBodyJsonSchema.parse(rawBody) : undefined;
+      const method = parseCliHttpMethod(resolvedMethod);
+      const body = parseCliResponseBody(rawBody);
+      const status = parseCliResponseStatus(resolvedStatus);
 
       const updated = await context.getService().setResponseOverride({
-        method: resolvedMethod,
+        method,
         path: resolvedPath,
-        status: resolvedStatus,
-        body: parsedBody,
+        status,
+        body,
       });
 
       const override = updated.responseOverride;
@@ -80,16 +86,12 @@ export function registerResponseCommands(program: Command, context: CliContext):
     });
 
   responseCommand
-    .command('clear [path]')
+    .command('clear <path>')
     .description('Clear an active Response Override from an endpoint')
     .option('-m, --method <method>', 'HTTP method (GET, POST, PUT, PATCH, DELETE)', 'GET')
-    .action(async (pathArg: string | undefined, options: ResponseClearOptions) => {
-      if (pathArg === undefined) {
-        throw new MockForgeError('VALIDATION_ERROR', 'Endpoint path is required');
-      }
-
+    .action(async (pathArg: string, options: ResponseClearOptions) => {
       const updated = await context.getService().clearResponseOverride({
-        method: options.method,
+        method: parseCliHttpMethod(options.method),
         path: pathArg,
       });
 

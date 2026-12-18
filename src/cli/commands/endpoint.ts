@@ -2,6 +2,12 @@ import type { Command } from 'commander';
 import { countSchema, parseFieldSpecs } from '../../domain/schemas.js';
 import type { EndpointDefinition } from '../../domain/types.js';
 import {
+  parseCliCount,
+  parseCliErrorRate,
+  parseCliHttpMethod,
+  parseCliLatencyMs,
+} from '../parseCliInputs.js';
+import {
   promptEndpointFields,
   resolveEndpointTargetInputs,
   zodPromptValidator,
@@ -93,11 +99,11 @@ export function registerEndpointCommands(program: Command, context: CliContext):
             : [];
 
       const created = await context.getService().addEndpoint({
-        method: resolvedMethod,
+        method: parseCliHttpMethod(resolvedMethod),
         path: resolvedPath,
-        count: resolvedCount,
-        latencyMs: options.latency,
-        errorRate: options.errorRate,
+        count: parseCliCount(resolvedCount),
+        latencyMs: parseCliLatencyMs(options.latency),
+        errorRate: parseCliErrorRate(options.errorRate),
         fields,
       });
 
@@ -135,11 +141,11 @@ export function registerEndpointCommands(program: Command, context: CliContext):
     .option('-e, --error-rate <rate>', 'Fault injection error rate between 0 and 1')
     .action(async (pathArg: string, options: EndpointUpdateOptions) => {
       const updated = await context.getService().updateEndpoint({
-        method: options.method,
+        method: parseCliHttpMethod(options.method),
         path: pathArg,
-        count: options.count,
-        latencyMs: options.latency,
-        errorRate: options.errorRate,
+        count: parseCliCount(options.count),
+        latencyMs: parseCliLatencyMs(options.latency),
+        errorRate: parseCliErrorRate(options.errorRate),
       });
 
       context.stdout.write(
@@ -153,7 +159,7 @@ export function registerEndpointCommands(program: Command, context: CliContext):
     .option('-m, --method <method>', 'HTTP method (GET, POST, PUT, PATCH, DELETE)', 'GET')
     .action(async (pathArg: string, options: EndpointRemoveOptions) => {
       const removed = await context.getService().removeEndpoint({
-        method: options.method,
+        method: parseCliHttpMethod(options.method),
         path: pathArg,
       });
 

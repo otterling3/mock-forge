@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Command } from 'commander';
 import { MockForgeError } from '../../domain/errors.js';
+import { parseCliHttpMethod } from '../parseCliInputs.js';
 import type { CliContext } from '../types.js';
 
 interface GenerateCommandOptions {
@@ -28,7 +29,7 @@ export function registerGenerateCommand(program: Command, context: CliContext): 
 
       const dataset = await context.getService().generateDataset({
         endpoint: options.endpoint,
-        method: options.method,
+        method: parseCliHttpMethod(options.method),
       });
 
       const outputPath = path.resolve(context.cwd, rawOut);

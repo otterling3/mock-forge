@@ -4,7 +4,7 @@ import { CommanderError, type Command } from 'commander';
 import { ZodError } from 'zod';
 import type { Env } from '../../config/env.js';
 import { checkDatabaseConnectivity, createPrismaClient } from '../../database/prisma.js';
-import { validatePersistedEndpointRow } from '../../domain/schemas.js';
+import { formatZodIssues, validatePersistedEndpointRow } from '../../domain/schemas.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { CliContext } from '../types.js';
 
@@ -24,13 +24,6 @@ interface OverrideBodyIntegrityRow {
   id: string;
   missing_body: boolean;
   orphaned_body: boolean;
-}
-
-function formatZodIssues(error: ZodError): string[] {
-  return error.issues.map((issue) => {
-    const fieldPath = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
-    return `Environment config invalid — ${fieldPath}${issue.message}`;
-  });
 }
 
 function failValidation(context: CliContext, errors: string[]): never {
@@ -129,7 +122,10 @@ export function registerValidateCommand(program: Command, context: CliContext): 
         env = context.validateEnv();
       } catch (error) {
         if (error instanceof ZodError) {
-          failValidation(context, formatZodIssues(error));
+          failValidation(
+            context,
+            formatZodIssues(error).map((issue) => `Environment config invalid — ${issue}`),
+          );
         }
         const message = error instanceof Error ? error.message : String(error);
         failValidation(context, [`Environment config invalid — ${message}`]);

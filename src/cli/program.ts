@@ -9,6 +9,7 @@ import { parseEnv, type Env } from '../config/env.js';
 import { getPackageVersion, resolveMigrationCwd } from '../config/packagePaths.js';
 import { createPrismaClient, getPrismaClient } from '../database/prisma.js';
 import { MockForgeError } from '../domain/errors.js';
+import { formatZodError } from '../domain/schemas.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import { PrismaEndpointRepository } from '../repositories/PrismaEndpointRepository.js';
@@ -66,15 +67,6 @@ function isDatabaseConnectionError(error: unknown, visited = new Set<unknown>())
   }
 
   return false;
-}
-
-function formatZodError(error: ZodError): string {
-  return error.issues
-    .map((issue) => {
-      const path = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
-      return `${path}${issue.message}`;
-    })
-    .join('; ');
 }
 
 function resolveEnvFromCwd(cwd: string): Env {

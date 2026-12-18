@@ -11,60 +11,66 @@ import {
   type ValidatedEndpointTarget,
 } from '../domain/schemas.js';
 import { MockForgeError } from '../domain/errors.js';
-import type { EndpointDefinition, HttpMethod, MockRecord } from '../domain/types.js';
+import type {
+  CreateFieldInput,
+  EndpointDefinition,
+  HttpMethod,
+  JsonValue,
+  MockRecord,
+} from '../domain/types.js';
 import { FieldGeneratorRegistry } from '../generators/FieldGeneratorRegistry.js';
 import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
 
 export interface AddEndpointCommandInput {
-  method?: unknown;
-  path: unknown;
-  count?: unknown;
-  latencyMs?: unknown;
-  errorRate?: unknown;
-  fields: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
+  count?: number | undefined;
+  latencyMs?: number | undefined;
+  errorRate?: number | undefined;
+  fields: CreateFieldInput[];
 }
 
 export interface SetResponseOverrideCommandInput {
-  method?: unknown;
-  path: unknown;
-  status?: unknown;
-  body?: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
+  status?: number | undefined;
+  body?: JsonValue | undefined;
 }
 
 export interface ClearResponseOverrideCommandInput {
-  method?: unknown;
-  path: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
 }
 
 export interface UpdateEndpointCommandInput {
-  method?: unknown;
-  path: unknown;
-  count?: unknown;
-  latencyMs?: unknown;
-  errorRate?: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
+  count?: number | undefined;
+  latencyMs?: number | undefined;
+  errorRate?: number | undefined;
 }
 
 export interface RemoveEndpointCommandInput {
-  method?: unknown;
-  path: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
 }
 
 export interface AddFieldCommandInput {
-  method?: unknown;
-  path: unknown;
-  field: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
+  field: CreateFieldInput;
 }
 
 export interface RemoveFieldCommandInput {
-  method?: unknown;
-  path: unknown;
-  fieldName: unknown;
+  method?: HttpMethod | undefined;
+  path: string;
+  fieldName: string;
 }
 
 export interface GenerateDatasetFilter {
-  endpoint?: unknown;
-  method?: unknown;
+  endpoint?: string | undefined;
+  method?: HttpMethod | undefined;
 }
 
 export type GeneratedDataset = Record<string, MockRecord[]>;

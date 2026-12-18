@@ -301,6 +301,7 @@ describe('CLI Program Seam — endpoint update and remove', () => {
 
       expect(result.exitCode).toBe(1);
       expect(updateDeps.getStderr().trim().length).toBeGreaterThan(0);
+      expect(updateDeps.getStderr()).not.toMatch(/--count|--latency|--error-rate/);
 
       const persisted = await prisma.endpoint.findUnique({
         where: { method_path: { method: 'GET', path: '/users' } },
