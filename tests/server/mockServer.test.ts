@@ -429,11 +429,11 @@ describe('Mock HTTP Server Seam (createMockServer)', () => {
     }
   });
 
-  it('uses default sleep, random, and lazy logger when optional hooks are omitted', async () => {
+  it('uses default sleep, random, and Logger.getInstance() when optional hooks are omitted', async () => {
     Logger.closeIfInitialized();
     const repository = new PrismaEndpointRepository(prisma);
     const service = new MockForgeService(repository);
-    expect(Logger.isInitialized()).toBe(false);
+    expect(Logger.isInitialized()).toBe(true);
 
     await service.addEndpoint({
       method: 'GET',

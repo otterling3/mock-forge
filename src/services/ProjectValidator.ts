@@ -52,7 +52,6 @@ export type ProjectValidationRule = (
  */
 export interface ProjectValidatorOptions {
   rules?: readonly ProjectValidationRule[];
-  extraRules?: readonly ProjectValidationRule[];
   diagnosticsFactory?: (databaseUrl: string) => ProjectDiagnosticsRepository;
 }
 
@@ -117,16 +116,33 @@ const validateConnectivityRule: ProjectValidationRule = async (context) => {
   }
 };
 
+async function resolveEndpointTablesAvailability(
+  diagnostics: ProjectDiagnosticsRepository,
+  context: ProjectValidationContext,
+): Promise<{
+  hasEndpointTables: boolean;
+  tableStatus?: Awaited<ReturnType<ProjectDiagnosticsRepository['getTableStatus']>>;
+}> {
+  if (context.hasEndpointTables !== undefined) {
+    return { hasEndpointTables: context.hasEndpointTables };
+  }
+
+  const tableStatus = await diagnostics.getTableStatus();
+  const hasEndpointTables = tableStatus.endpointTableExists && tableStatus.fieldTableExists;
+  context.hasEndpointTables = hasEndpointTables;
+  return { hasEndpointTables, tableStatus };
+}
+
 const validateMigrationsAndSchemaRule: ProjectValidationRule = async (context) => {
   if (!context.diagnostics) {
     return {};
   }
 
   const errors: string[] = [];
-  const tableStatus = await context.diagnostics.getTableStatus();
-  context.hasEndpointTables = tableStatus.endpointTableExists && tableStatus.fieldTableExists;
+  const { tableStatus } = await resolveEndpointTablesAvailability(context.diagnostics, context);
+  const resolvedTableStatus = tableStatus ?? (await context.diagnostics.getTableStatus());
 
-  if (!tableStatus.migrationsTableExists) {
+  if (!resolvedTableStatus.migrationsTableExists) {
     errors.push(
       'Database migrations have not been applied ("_prisma_migrations" table is missing). Run "mockforge init" or "npx prisma migrate deploy".',
     );
@@ -159,12 +175,12 @@ const validateMigrationsAndSchemaRule: ProjectValidationRule = async (context) =
     }
   }
 
-  if (!tableStatus.endpointTableExists) {
+  if (!resolvedTableStatus.endpointTableExists) {
     errors.push(
       'Required table "Endpoint" does not exist. Run "mockforge init" or apply migrations.',
     );
   }
-  if (!tableStatus.fieldTableExists) {
+  if (!resolvedTableStatus.fieldTableExists) {
     errors.push('Required table "Field" does not exist. Run "mockforge init" or apply migrations.');
   }
 
@@ -176,16 +192,12 @@ const validatePersistedEndpointsRule: ProjectValidationRule = async (context) =>
     return {};
   }
 
-  if (context.hasEndpointTables === false) {
+  const { hasEndpointTables } = await resolveEndpointTablesAvailability(
+    context.diagnostics,
+    context,
+  );
+  if (!hasEndpointTables) {
     return {};
-  }
-
-  if (context.hasEndpointTables === undefined) {
-    const tableStatus = await context.diagnostics.getTableStatus();
-    context.hasEndpointTables = tableStatus.endpointTableExists && tableStatus.fieldTableExists;
-    if (!context.hasEndpointTables) {
-      return {};
-    }
   }
 
   const [endpoints, overrideIntegrity] = await Promise.all([
@@ -230,9 +242,7 @@ export class ProjectValidator {
   private readonly diagnosticsFactory: (databaseUrl: string) => ProjectDiagnosticsRepository;
 
   public constructor(options: ProjectValidatorOptions = {}) {
-    const baseRules = options.rules ?? createDefaultProjectValidationRules();
-    const extraRules = options.extraRules ?? [];
-    this.rules = [...baseRules, ...extraRules];
+    this.rules = options.rules ?? createDefaultProjectValidationRules();
     this.diagnosticsFactory =
       options.diagnosticsFactory ??
       ((databaseUrl) => new PrismaProjectDiagnosticsRepository(createPrismaClient(databaseUrl)));

@@ -25,6 +25,44 @@ export interface LoggerOptions {
 
 type PinoDestination = ReturnType<typeof pino.destination>;
 
+const LOG_LEVEL_PRIORITY: Record<LogLevel, number> = {
+  debug: 10,
+  info: 20,
+  warn: 30,
+  error: 40,
+};
+
+function resolveRootLogLevel(
+  defaultLevel: LogLevel,
+  entries: readonly pino.StreamEntry<LogLevel>[],
+): LogLevel {
+  let resolved = defaultLevel;
+  for (const entry of entries) {
+    const entryLevel = entry.level ?? defaultLevel;
+    if (LOG_LEVEL_PRIORITY[entryLevel] < LOG_LEVEL_PRIORITY[resolved]) {
+      resolved = entryLevel;
+    }
+  }
+  return resolved;
+}
+
+function createPinoInstance(
+  level: LogLevel,
+  streams: readonly pino.StreamEntry<LogLevel>[],
+): PinoInstance {
+  return pino(
+    {
+      level,
+      base: null,
+      timestamp: pino.stdTimeFunctions.isoTime,
+      formatters: {
+        level: (label) => ({ level: label }), // makes it a text instead of log level in numbers 30 -> info.
+      },
+    },
+    pino.multistream([...streams]),
+  );
+}
+
 export class Logger implements AppLogger {
   private static instance: Logger | null = null;
 
@@ -35,50 +73,45 @@ export class Logger implements AppLogger {
     const rootDir = options.rootDir ?? process.cwd();
     const level = options.level ?? 'info';
 
-    let streams: pino.StreamEntry<LogLevel>[];
-    if (options.streams !== undefined && options.streams.length > 0) {
+    if (options.streams !== undefined) {
       this.fileDestination = null;
-      streams = options.streams.map((entry) => ({
+      if (options.streams.length === 0) {
+        this.pino = pino({ enabled: false });
+        return;
+      }
+
+      const streams: pino.StreamEntry<LogLevel>[] = options.streams.map((entry) => ({
         level: entry.level ?? level,
         stream: entry.stream,
       }));
-    } else {
-      const logDir = path.join(rootDir, 'logs');
-      const logFilePath = path.join(logDir, 'log.txt');
 
-      fs.mkdirSync(logDir, { recursive: true });
-
-      this.fileDestination = pino.destination({
-        dest: logFilePath,
-        sync: false,
-      });
-
-      const stream = pinoPretty({
-        colorize: true,
-        translateTime: 'SYS:yyyy-mm-dd HH:MM:ss',
-        ignore: 'pid,hostname',
-        singleLine: true,
-        customColors: 'debug:gray,info:white,warn:yellow,error:red',
-        messageFormat: '{msg}',
-      });
-
-      streams = [
-        { level, stream },
-        { level, stream: this.fileDestination },
-      ];
+      this.pino = createPinoInstance(resolveRootLogLevel(level, streams), streams);
+      return;
     }
 
-    this.pino = pino(
-      {
-        level,
-        base: null,
-        timestamp: pino.stdTimeFunctions.isoTime,
-        formatters: {
-          level: (label) => ({ level: label }), // makes it a text instead of log level in numbers 30 -> info.
-        },
-      },
-      pino.multistream(streams),
-    );
+    const logDir = path.join(rootDir, 'logs');
+    const logFilePath = path.join(logDir, 'log.txt');
+
+    fs.mkdirSync(logDir, { recursive: true });
+
+    this.fileDestination = pino.destination({
+      dest: logFilePath,
+      sync: false,
+    });
+
+    const stream = pinoPretty({
+      colorize: true,
+      translateTime: 'SYS:yyyy-mm-dd HH:MM:ss',
+      ignore: 'pid,hostname',
+      singleLine: true,
+      customColors: 'debug:gray,info:white,warn:yellow,error:red',
+      messageFormat: '{msg}',
+    });
+
+    this.pino = createPinoInstance(level, [
+      { level, stream },
+      { level, stream: this.fileDestination },
+    ]);
   }
 
   public static getInstance(options?: LoggerOptions): Logger {

@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
+import { formatZodIssues, parseFieldSpec, parseFieldSpecs } from '../../src/domain/schemas.js';
 import {
   MockForgeService,
   PrismaEndpointRepository,
   formatZodError,
-  formatZodIssues,
-  parseFieldSpec,
-  parseFieldSpecs,
   type AddEndpointCommandInput,
   type AddFieldCommandInput,
   type ClearResponseOverrideCommandInput,
   type CreateFieldInput,
+  type EndpointSettingsCommandInput,
+  type EndpointTargetCommandInput,
   type GenerateDatasetFilter,
   type GeneratedDataset,
   type HttpMethod,
@@ -31,6 +31,9 @@ type AssertEqual<T, U> = [T] extends [U] ? ([U] extends [T] ? true : false) : fa
 
 const _assertAddMethod: AssertEqual<AddEndpointCommandInput['method'], HttpMethod | undefined> =
   true;
+const _assertTargetPath: AssertEqual<EndpointTargetCommandInput['path'], string> = true;
+const _assertSettingsCount: AssertEqual<EndpointSettingsCommandInput['count'], number | undefined> =
+  true;
 const _assertAddFields: AssertEqual<
   AddEndpointCommandInput['fields'],
   readonly CreateFieldInput[]
@@ -49,6 +52,8 @@ const _assertFilterMethod: AssertEqual<GenerateDatasetFilter['method'], HttpMeth
 
 void [
   _assertAddMethod,
+  _assertTargetPath,
+  _assertSettingsCount,
   _assertAddFields,
   _assertOverrideBody,
   _assertJsonPrimitive,
@@ -75,7 +80,7 @@ describe('Library API Seam — Strictly Typed MockForgeService and Public Export
     await prisma.$disconnect();
   });
 
-  it('re-exports domain schema helpers from package root', () => {
+  it('re-exports formatZodError from package root and exposes domain helpers from schemas module', () => {
     expect(typeof formatZodError).toBe('function');
     expect(typeof formatZodIssues).toBe('function');
     expect(typeof parseFieldSpec).toBe('function');

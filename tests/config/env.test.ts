@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import { hostSchema, parseEnv, portSchema } from '../../src/config/env.js';
-import { hostSchema as rootHostSchema, portSchema as rootPortSchema } from '../../src/index.js';
 
 describe('Environment Validation Seam (parseEnv)', () => {
   it('succeeds with only DATABASE_URL and applies defaults without requiring TEST_DATABASE_URL', () => {
@@ -97,10 +96,7 @@ describe('Environment Validation Seam (parseEnv)', () => {
     expect(process.env['HOST']).toBe(beforeHost);
   });
 
-  it('exports shared hostSchema and portSchema from env config and package root with matching error messages', () => {
-    expect(rootHostSchema).toBe(hostSchema);
-    expect(rootPortSchema).toBe(portSchema);
-
+  it('exports shared hostSchema and portSchema from env config with matching error messages', () => {
     expect(hostSchema.parse('  0.0.0.0  ')).toBe('0.0.0.0');
     expect(portSchema.parse(' 8080 ')).toBe(8080);
     expect(portSchema.parse(8080)).toBe(8080);

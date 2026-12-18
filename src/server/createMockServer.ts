@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { endpointPathSchema, httpMethodSchema } from '../domain/schemas.js';
-import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
+import { Logger, type AppLogger } from '../logging/Logger.js';
 import type { MockForgeService } from '../services/MockForgeService.js';
 
 export type SleepFn = (ms: number) => Promise<void>;
@@ -30,7 +30,7 @@ function stripQueryString(url: string): string {
  * Creates a Fastify mock HTTP server that dynamically dispatches requests against PostgreSQL.
  */
 export function createMockServer(options: CreateMockServerOptions): FastifyInstance {
-  const logger = options.logger ?? createLazyLogger();
+  const logger = options.logger ?? Logger.getInstance();
   const { service } = options;
   const sleep = options.sleep ?? defaultSleep;
   const random = options.random ?? Math.random;

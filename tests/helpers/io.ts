@@ -2,8 +2,6 @@ import { vi, type Mock } from 'vitest';
 import type { OutputWriter } from '../../src/cli/types.js';
 import type { AppLogger, LogLevel } from '../../src/logging/Logger.js';
 
-export type TestLogger = AppLogger;
-
 export interface BufferWriter {
   readonly writer: OutputWriter;
   readonly output: () => string;

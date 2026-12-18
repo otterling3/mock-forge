@@ -19,27 +19,38 @@ import type {
   MockRecord,
 } from '../domain/types.js';
 import { FieldGeneratorRegistry } from '../generators/FieldGeneratorRegistry.js';
-import { createLazyLogger, type AppLogger } from '../logging/Logger.js';
+import { Logger, type AppLogger } from '../logging/Logger.js';
 import type { EndpointRepository } from '../repositories/EndpointRepository.js';
+
+/**
+ * Target Endpoint identifier shared across service command inputs.
+ */
+export interface EndpointTargetCommandInput {
+  method?: HttpMethod | undefined;
+  path: string;
+}
+
+/**
+ * Optional Endpoint generation and simulation settings shared across create and update inputs.
+ */
+export interface EndpointSettingsCommandInput {
+  count?: number | undefined;
+  latencyMs?: number | undefined;
+  errorRate?: number | undefined;
+}
 
 /**
  * Command input for creating a new Endpoint definition with its initial Fields.
  */
-export interface AddEndpointCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
-  count?: number | undefined;
-  latencyMs?: number | undefined;
-  errorRate?: number | undefined;
+export interface AddEndpointCommandInput
+  extends EndpointTargetCommandInput, EndpointSettingsCommandInput {
   fields: readonly CreateFieldInput[];
 }
 
 /**
  * Command input for configuring or updating an Endpoint's Response Override.
  */
-export interface SetResponseOverrideCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
+export interface SetResponseOverrideCommandInput extends EndpointTargetCommandInput {
   status?: number | undefined;
   body?: JsonValue | undefined;
 }
@@ -47,45 +58,29 @@ export interface SetResponseOverrideCommandInput {
 /**
  * Command input for removing an Endpoint's active Response Override.
  */
-export interface ClearResponseOverrideCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
-}
+export type ClearResponseOverrideCommandInput = EndpointTargetCommandInput;
 
 /**
  * Command input for updating an existing Endpoint's count, latency, or error rate.
  */
-export interface UpdateEndpointCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
-  count?: number | undefined;
-  latencyMs?: number | undefined;
-  errorRate?: number | undefined;
-}
+export type UpdateEndpointCommandInput = EndpointTargetCommandInput & EndpointSettingsCommandInput;
 
 /**
  * Command input identifying an Endpoint to delete.
  */
-export interface RemoveEndpointCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
-}
+export type RemoveEndpointCommandInput = EndpointTargetCommandInput;
 
 /**
  * Command input for adding a single Field to an existing Endpoint.
  */
-export interface AddFieldCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
+export interface AddFieldCommandInput extends EndpointTargetCommandInput {
   field: CreateFieldInput;
 }
 
 /**
  * Command input for removing a named Field from an existing Endpoint.
  */
-export interface RemoveFieldCommandInput {
-  method?: HttpMethod | undefined;
-  path: string;
+export interface RemoveFieldCommandInput extends EndpointTargetCommandInput {
   fieldName: string;
 }
 
@@ -113,7 +108,7 @@ export class MockForgeService {
     logger?: AppLogger,
     generatorRegistry?: FieldGeneratorRegistry,
   ) {
-    this.logger = logger ?? createLazyLogger();
+    this.logger = logger ?? Logger.getInstance();
     this.generatorRegistry = generatorRegistry ?? new FieldGeneratorRegistry();
   }
 

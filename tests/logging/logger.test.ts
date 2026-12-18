@@ -88,6 +88,66 @@ describe('Logger', () => {
     await expect(fs.access(path.join(rootDir, 'logs'))).rejects.toThrow();
   });
 
+  it('delivers per-stream levels below top-level default level when streams specify a more verbose level', async () => {
+    const rootDir = await createTempDir();
+    const debugLines: string[] = [];
+    const warnLines: string[] = [];
+
+    const logger = Logger.getInstance({
+      rootDir,
+      streams: [
+        {
+          level: 'debug',
+          stream: {
+            write(chunk: string): void {
+              debugLines.push(chunk);
+            },
+          },
+        },
+        {
+          level: 'warn',
+          stream: {
+            write(chunk: string): void {
+              warnLines.push(chunk);
+            },
+          },
+        },
+      ],
+    });
+
+    logger.debug('debug event');
+    logger.info('info event');
+    logger.warn('warn event');
+    logger.error('error event');
+    Logger.closeIfInitialized();
+
+    const parsedDebug = debugLines.map((line) => logLineSchema.parse(JSON.parse(line)));
+    const parsedWarn = warnLines.map((line) => logLineSchema.parse(JSON.parse(line)));
+
+    expect(parsedDebug.map((entry) => entry['level'])).toEqual(['debug', 'info', 'warn', 'error']);
+    expect(parsedWarn.map((entry) => entry['level'])).toEqual(['warn', 'error']);
+    await expect(fs.access(path.join(rootDir, 'logs'))).rejects.toThrow();
+  });
+
+  it('does not create logs directory on disk when an explicit empty streams array is passed', async () => {
+    const rootDir = await createTempDir();
+
+    const logger = Logger.getInstance({
+      rootDir,
+      streams: [],
+    });
+
+    expect(() => {
+      logger.debug('ignored');
+      logger.info('ignored');
+      logger.warn('ignored');
+      logger.error('ignored');
+    }).not.toThrow();
+
+    Logger.closeIfInitialized();
+    await expect(fs.access(path.join(rootDir, 'logs'))).rejects.toThrow();
+  });
+
   it('createLazyLogger defers Logger initialization and disk creation until a log call occurs', async () => {
     const rootDir = await createTempDir();
 

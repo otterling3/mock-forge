@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { MockForgeError } from '../../src/domain/errors.js';
-import type { HttpMethod } from '../../src/domain/types.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaEndpointRepository } from '../../src/repositories/PrismaEndpointRepository.js';
 import { createTestPrismaClient, resetTestDatabase } from '../helpers/db.js';
@@ -193,7 +192,8 @@ describe('Persistence Integrity Seam — PrismaEndpointRepository', () => {
 
         await expect(repository.findAll()).rejects.toMatchObject(expectedError);
         await expect(
-          repository.findByMethodAndPath(corruptMethod as unknown as HttpMethod, '/corrupt-method'),
+          // @ts-expect-error intentionally passing corrupt persisted method string across typed seam
+          repository.findByMethodAndPath(corruptMethod, '/corrupt-method'),
         ).rejects.toMatchObject(expectedError);
       },
     );

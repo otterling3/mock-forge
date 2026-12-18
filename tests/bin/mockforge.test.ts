@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '../../src/logging/Logger.js';
 
+function spyStderr(): () => string {
+  const chunks: string[] = [];
+  vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
+    return true;
+  });
+  return () => chunks.join('');
+}
+
 describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
   const originalExitCode = process.exitCode;
   const originalArgv = process.argv;
@@ -30,11 +39,7 @@ describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
       },
     }));
 
-    const stderrChunks: string[] = [];
-    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
-      stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-      return true;
-    });
+    const getStderr = spyStderr();
 
     await import('../../src/bin/mockforge.js');
 
@@ -42,7 +47,7 @@ describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
       expect(closeSpy).toHaveBeenCalledTimes(1);
     });
 
-    expect(stderrChunks.join('')).toBe('Error: Unexpected boot failure\n');
+    expect(getStderr()).toBe('Error: Unexpected boot failure\n');
     expect(process.exitCode).toBe(1);
   });
 
@@ -63,11 +68,7 @@ describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
       runCli: vi.fn(() => Promise.reject(new Error('database down'))),
     }));
 
-    const stderrChunks: string[] = [];
-    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
-      stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-      return true;
-    });
+    const getStderr = spyStderr();
 
     await import('../../src/bin/mockforge.js');
 
@@ -76,7 +77,7 @@ describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
     });
 
     expect(FreshLogger.isInitialized()).toBe(false);
-    expect(stderrChunks.join('')).toBe('Error: database down\n');
+    expect(getStderr()).toBe('Error: database down\n');
     expect(process.exitCode).toBe(1);
   });
 
@@ -97,11 +98,7 @@ describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
       },
     }));
 
-    const stderrChunks: string[] = [];
-    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
-      stderrChunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'));
-      return true;
-    });
+    const getStderr = spyStderr();
 
     await import('../../src/bin/mockforge.js');
 
@@ -109,7 +106,7 @@ describe('Binary Entrypoint Seam (src/bin/mockforge.ts)', () => {
       expect(closeSpy).toHaveBeenCalledTimes(1);
     });
 
-    expect(stderrChunks.join('')).toBe('Error: Failed to flush logger\n');
+    expect(getStderr()).toBe('Error: Failed to flush logger\n');
     expect(process.exitCode).toBe(1);
   });
 });

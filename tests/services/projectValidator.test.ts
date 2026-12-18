@@ -6,6 +6,7 @@ import { parseEnv, type Env } from '../../src/config/env.js';
 import type { PersistedEndpointRow } from '../../src/domain/schemas.js';
 import type { ProjectDiagnosticsRepository } from '../../src/repositories/ProjectDiagnosticsRepository.js';
 import {
+  createDefaultProjectValidationRules,
   ProjectValidator,
   ValidationReportError,
   type ProjectValidationRule,
@@ -263,7 +264,7 @@ describe('Library API Seam — ProjectValidator', () => {
     );
   });
 
-  it('supports Open/Closed extensibility via extraRules and wraps reports in ValidationReportError', async () => {
+  it('supports Open/Closed extensibility via composable rules and wraps reports in ValidationReportError', async () => {
     const cwd = await createEmptyTempDir();
     const customRule: ProjectValidationRule = (context) => {
       if (context.endpointCount === 0) {
@@ -277,7 +278,7 @@ describe('Library API Seam — ProjectValidator', () => {
 
     const validator = new ProjectValidator({
       diagnosticsFactory: () => createStubDiagnostics().diagnostics,
-      extraRules: [customRule],
+      rules: [...createDefaultProjectValidationRules(), customRule],
     });
 
     const report = await validator.validate({ cwd, validateEnv: () => createValidEnv() });

@@ -13,13 +13,6 @@ const DEFAULT_ENV_TEMPLATE = [
   '',
 ].join('\n');
 
-/**
- * Lazily reads the default Postgres-only `docker-compose.yml` template.
- */
-export function getDefaultDockerComposeTemplate(): string {
-  return readPostgresDockerComposeTemplate();
-}
-
 interface InitCommandOptions {
   force?: boolean;
 }
@@ -66,7 +59,7 @@ export function registerInitCommand(program: Command, context: CliContext): void
       await scaffoldFile(
         context.cwd,
         'docker-compose.yml',
-        getDefaultDockerComposeTemplate(),
+        readPostgresDockerComposeTemplate(),
         force,
         context.stdout,
       );

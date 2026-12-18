@@ -6,7 +6,6 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { getDefaultDockerComposeTemplate } from '../../src/cli/commands/init.js';
 import { runCli } from '../../src/cli/program.js';
 import { readPostgresDockerComposeTemplate } from '../../src/config/packagePaths.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -185,7 +184,7 @@ describe('Bundled CLI & Package Seam', () => {
     await expect(fs.access(path.join(tempCwd, 'logs', 'log.txt'))).rejects.toThrow();
   });
 
-  it('executes bundled CLI validate and endpoint list against PostgreSQL', async () => {
+  it('executes bundled CLI validate (from repo root and empty directory) and endpoint list against PostgreSQL', async () => {
     const testDbUrl = getTestDatabaseUrl();
 
     const validateResult = await runBundledCli(['validate'], {
@@ -196,6 +195,12 @@ describe('Bundled CLI & Package Seam', () => {
 
     const tempCwd = await fs.mkdtemp(path.join(os.tmpdir(), 'mockforge-bundle-'));
     tempDirs.push(tempCwd);
+
+    const emptyDirValidateResult = await runBundledCli(['validate'], {
+      cwd: tempCwd,
+      env: { DATABASE_URL: testDbUrl },
+    });
+    expect(emptyDirValidateResult.stdout).toContain('Validation passed');
 
     const addResult = await runBundledCli(
       ['endpoint', 'add', '/bundle-users', '--fields', 'id:uuid,email:email', '--count', '2'],
@@ -268,7 +273,6 @@ describe('Bundled CLI & Package Seam', () => {
     const generatedCompose = await fs.readFile(path.join(tempDir, 'docker-compose.yml'), 'utf8');
 
     expect(releaseInfo.entries).toContain('templates');
-    expect(getDefaultDockerComposeTemplate()).toBe(templateAsset);
     expect(readPostgresDockerComposeTemplate()).toBe(templateAsset);
     expect(releaseInfo.constant).toBe(templateAsset);
     expect(releaseInfo.read).toBe(templateAsset);

@@ -1,18 +1,11 @@
 export { createCliProgram, runCli } from './cli/program.js';
 export type { CliDependencies, CliRunResult } from './cli/types.js';
-export { envSchema, hostSchema, loadEnv, parseEnv, portSchema, type Env } from './config/env.js';
+export { envSchema, loadEnv, parseEnv, type Env } from './config/env.js';
 export { createPrismaClient, disconnectPrismaClient, getPrismaClient } from './database/prisma.js';
 export { MockForgeError, type MockForgeErrorCode } from './domain/errors.js';
 export {
-  DEFAULT_ENDPOINT_ROW_RULES,
   formatZodError,
-  formatZodIssues,
-  parseFieldSpec,
-  parseFieldSpecs,
-  validatePersistedEndpointRow,
-  type EndpointRowRule,
   type PersistedEndpointRow,
-  type PersistedEndpointValidationContext,
   type PersistedFieldRow,
 } from './domain/schemas.js';
 export { FIELD_TYPES, HTTP_METHODS } from './domain/types.js';
@@ -52,6 +45,8 @@ export {
   type AddEndpointCommandInput,
   type AddFieldCommandInput,
   type ClearResponseOverrideCommandInput,
+  type EndpointSettingsCommandInput,
+  type EndpointTargetCommandInput,
   type GenerateDatasetFilter,
   type GeneratedDataset,
   type RemoveEndpointCommandInput,

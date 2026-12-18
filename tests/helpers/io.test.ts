@@ -8,7 +8,6 @@ import {
   type CapturedLogEntry,
   type CapturingLogger,
   type SpyLogger,
-  type TestLogger,
 } from './io.js';
 
 describe('Test I/O helpers', () => {
@@ -27,7 +26,6 @@ describe('Test I/O helpers', () => {
   it('createSilentLogger provides no-op logger methods compatible with AppLogger', () => {
     const logger = createSilentLogger();
 
-    expectTypeOf(logger).toExtend<TestLogger>();
     expectTypeOf(logger).toExtend<AppLogger>();
 
     expect(() => {
@@ -61,8 +59,14 @@ describe('Test I/O helpers', () => {
       { level: 'warn', message: 'w2' },
       { level: 'error', message: 'e1', meta: { code: 'E_FAIL' } },
     ]);
-    expect(Object.hasOwn(capturing.entries[0]!, 'meta')).toBe(false);
-    expect(Object.hasOwn(capturing.entries[3]!, 'meta')).toBe(false);
+    const [firstEntry, , , fourthEntry] = capturing.entries;
+    expect(firstEntry).toBeDefined();
+    expect(fourthEntry).toBeDefined();
+    if (!firstEntry || !fourthEntry) {
+      throw new Error('Expected captured log entries to be defined');
+    }
+    expect(Object.hasOwn(firstEntry, 'meta')).toBe(false);
+    expect(Object.hasOwn(fourthEntry, 'meta')).toBe(false);
 
     expect(capturing.warnings).toEqual([
       { level: 'warn', message: 'w1', meta: null },
@@ -75,7 +79,6 @@ describe('Test I/O helpers', () => {
     const logger = createSpyLogger();
 
     expectTypeOf(logger).toExtend<SpyLogger>();
-    expectTypeOf(logger).toExtend<TestLogger>();
     expectTypeOf(logger).toExtend<AppLogger>();
 
     expect(vi.isMockFunction(logger.debug)).toBe(true);
