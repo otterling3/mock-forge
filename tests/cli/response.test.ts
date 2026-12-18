@@ -449,7 +449,17 @@ describe('CLI Program Seam — response set and clear', () => {
     const noPathDeps = createTestDeps();
     const noPathResult = await runCli(['response', 'clear'], noPathDeps.deps);
     expect(noPathResult.exitCode).toBe(1);
-    expect(noPathDeps.getStderr()).toMatch(/path/i);
+    expect(noPathDeps.getStderr()).toMatch(/missing required argument 'path'/i);
+
+    const helpDeps = createTestDeps();
+    const helpResult = await runCli(['response', 'clear', '--help'], helpDeps.deps);
+    expect(helpResult.exitCode).toBe(0);
+    expect(helpDeps.getStdout()).toContain('clear [options] <path>');
+
+    const neitherSetDeps = createTestDeps();
+    const neitherSetResult = await runCli(['response', 'set', '/users'], neitherSetDeps.deps);
+    expect(neitherSetResult.exitCode).toBe(1);
+    expect(neitherSetDeps.getStderr()).not.toMatch(/--status|--body/);
 
     const badMethodDeps = createTestDeps();
     const badMethodResult = await runCli(

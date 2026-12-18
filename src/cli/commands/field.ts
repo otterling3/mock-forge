@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { MockForgeError } from '../../domain/errors.js';
 import { parseFieldSpec } from '../../domain/schemas.js';
+import { parseCliHttpMethod } from '../parseCliInputs.js';
 import { promptFieldDefinition, resolveEndpointTargetInputs } from '../prompts/cliPrompts.js';
 import type { CliContext } from '../types.js';
 
@@ -59,7 +60,7 @@ export function registerFieldCommands(program: Command, context: CliContext): vo
         }
 
         const updated = await context.getService().addField({
-          method: resolvedMethod,
+          method: parseCliHttpMethod(resolvedMethod),
           path: resolvedPath,
           field,
         });
@@ -76,7 +77,7 @@ export function registerFieldCommands(program: Command, context: CliContext): vo
     .option('-m, --method <method>', 'HTTP method (GET, POST, PUT, PATCH, DELETE)', 'GET')
     .action(async (pathArg: string, fieldName: string, options: FieldMethodOption) => {
       const updated = await context.getService().removeField({
-        method: options.method,
+        method: parseCliHttpMethod(options.method),
         path: pathArg,
         fieldName,
       });

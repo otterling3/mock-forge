@@ -1,9 +1,26 @@
-import { z } from 'zod';
+import { z, type ZodError } from 'zod';
 import { MockForgeError } from './errors.js';
 import { FIELD_TYPES, HTTP_METHODS, type CreateFieldInput } from './types.js';
 
 const RESERVED_NAMESPACE = '/_mockforge';
 const FIELD_NAME_REGEX = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+/**
+ * Formats each issue in a `ZodError` as `"path: message"` or `"message"` when the path is empty.
+ */
+export function formatZodIssues(error: ZodError): string[] {
+  return error.issues.map((issue) => {
+    const issuePath = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
+    return `${issuePath}${issue.message}`;
+  });
+}
+
+/**
+ * Joins formatted `ZodError` issues into a single semicolon-delimited error message.
+ */
+export function formatZodError(error: ZodError): string {
+  return formatZodIssues(error).join('; ');
+}
 
 /**
  * Preprocesses string numeric CLI/env inputs by trimming and parsing finite numbers.
@@ -103,16 +120,22 @@ export const fieldInputSchema = z.object({
 
 export const countSchema = z.preprocess(
   preprocessNumericInput,
-  z.number().int({ error: 'Count must be an integer' }).min(0, {
-    error: 'Count must be a non-negative integer',
-  }),
+  z
+    .number({ error: 'Count must be a non-negative integer' })
+    .int({ error: 'Count must be an integer' })
+    .min(0, {
+      error: 'Count must be a non-negative integer',
+    }),
 );
 
 export const latencyMsSchema = z.preprocess(
   preprocessNumericInput,
-  z.number().int({ error: 'Latency must be an integer' }).min(0, {
-    error: 'Latency must be a non-negative integer',
-  }),
+  z
+    .number({ error: 'Latency must be a non-negative integer' })
+    .int({ error: 'Latency must be an integer' })
+    .min(0, {
+      error: 'Latency must be a non-negative integer',
+    }),
 );
 
 export const errorRateSchema = z.preprocess(
@@ -126,7 +149,7 @@ export const errorRateSchema = z.preprocess(
 export const responseStatusSchema = z.preprocess(
   preprocessNumericInput,
   z
-    .number()
+    .number({ error: 'Response status must be an integer between 100 and 599' })
     .int({ error: 'Response status must be an integer' })
     .min(100, { error: 'Response status must be between 100 and 599' })
     .max(599, { error: 'Response status must be between 100 and 599' }),
@@ -157,7 +180,7 @@ export const setResponseOverrideInputSchema = z
     if (data.status === undefined && data.body === undefined) {
       ctx.addIssue({
         code: 'custom',
-        message: 'At least one of --status or --body must be provided',
+        message: 'At least one of response status or response body must be provided',
       });
     }
   })
@@ -222,7 +245,7 @@ export const updateEndpointInputSchema = z
     (data) =>
       data.count !== undefined || data.latencyMs !== undefined || data.errorRate !== undefined,
     {
-      message: 'At least one setting (--count, --latency, or --error-rate) must be provided',
+      message: 'At least one Endpoint setting (count, latency, or error rate) must be provided',
     },
   );
 
@@ -390,10 +413,18 @@ export function parseFieldSpec(rawSpec: string): CreateFieldInput {
     );
   }
 
-  return fieldInputSchema.parse({
+  const result = fieldInputSchema.safeParse({
     name: rawName,
     fieldType: rawType,
   });
+  if (!result.success) {
+    throw new MockForgeError(
+      'VALIDATION_ERROR',
+      `Invalid field spec "${rawSpec}": ${formatZodError(result.error)}`,
+    );
+  }
+
+  return result.data;
 }
 
 /**
