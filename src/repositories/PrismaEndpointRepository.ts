@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   Prisma,
   type Endpoint,
@@ -5,45 +6,76 @@ import {
   type PrismaClient,
 } from '../generated/prisma/client.js';
 import { MockForgeError } from '../domain/errors.js';
-import type {
-  ValidatedAddFieldInput,
-  ValidatedClearResponseOverrideInput,
-  ValidatedCreateEndpointInput,
-  ValidatedRemoveFieldInput,
-  ValidatedSetResponseOverrideInput,
-  ValidatedUpdateEndpointInput,
+import {
+  fieldTypeSchema,
+  type ValidatedAddFieldInput,
+  type ValidatedClearResponseOverrideInput,
+  type ValidatedCreateEndpointInput,
+  type ValidatedRemoveFieldInput,
+  type ValidatedSetResponseOverrideInput,
+  type ValidatedUpdateEndpointInput,
 } from '../domain/schemas.js';
-import type {
-  EndpointDefinition,
-  FieldDefinition,
-  FieldType,
-  HttpMethod,
+import {
+  HTTP_METHODS,
+  type EndpointDefinition,
+  type FieldDefinition,
+  type HttpMethod,
 } from '../domain/types.js';
 import type { EndpointRepository } from './EndpointRepository.js';
 
+const persistedHttpMethodSchema = z.enum(HTTP_METHODS);
+
 type EndpointWithFieldsRow = Endpoint & { fields: Field[] };
 
-const INCLUDE_ORDERED_FIELDS = {
+export const INCLUDE_ORDERED_FIELDS = {
   fields: {
     orderBy: { createdAt: 'asc' },
   },
 } as const satisfies Prisma.EndpointInclude;
 
+function createEndpointNotFoundError(
+  method: HttpMethod,
+  path: string,
+  cause?: unknown,
+): MockForgeError {
+  return new MockForgeError(
+    'ENDPOINT_NOT_FOUND',
+    `Endpoint ${method} ${path} not found`,
+    cause !== undefined ? { cause } : undefined,
+  );
+}
+
 function mapFieldRow(row: Field): FieldDefinition {
+  const parsedFieldType = fieldTypeSchema.safeParse(row.fieldType);
+  if (!parsedFieldType.success) {
+    throw new MockForgeError(
+      'DATABASE_ERROR',
+      `Corrupt persisted Field "${row.name}" on Endpoint (${row.endpointId}): unsupported Field Type "${row.fieldType}"`,
+    );
+  }
+
   return {
     id: row.id,
     endpointId: row.endpointId,
     name: row.name,
-    fieldType: row.fieldType as FieldType,
+    fieldType: parsedFieldType.data,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
 function mapEndpointRow(row: EndpointWithFieldsRow): EndpointDefinition {
+  const parsedMethod = persistedHttpMethodSchema.safeParse(row.method);
+  if (!parsedMethod.success) {
+    throw new MockForgeError(
+      'DATABASE_ERROR',
+      `Corrupt persisted Endpoint (${row.id}): invalid HTTP method "${row.method}"`,
+    );
+  }
+
   return {
     id: row.id,
-    method: row.method as HttpMethod,
+    method: parsedMethod.data,
     path: row.path,
     count: row.count,
     latencyMs: row.latencyMs,
@@ -103,11 +135,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
   public async findAll(): Promise<EndpointDefinition[]> {
     const rows = await this.prisma.endpoint.findMany({
       orderBy: [{ path: 'asc' }, { method: 'asc' }],
-      include: {
-        fields: {
-          orderBy: { createdAt: 'asc' },
-        },
-      },
+      include: INCLUDE_ORDERED_FIELDS,
     });
 
     return rows.map(mapEndpointRow);
@@ -124,11 +152,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
           path,
         },
       },
-      include: {
-        fields: {
-          orderBy: { createdAt: 'asc' },
-        },
-      },
+      include: INCLUDE_ORDERED_FIELDS,
     });
 
     return row ? mapEndpointRow(row) : null;
@@ -187,9 +211,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
       return mapEndpointRow(updated);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} was not found`, {
-          cause: error,
-        });
+        throw createEndpointNotFoundError(method, path, error);
       }
 
       throw error;
@@ -208,9 +230,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new MockForgeError('ENDPOINT_NOT_FOUND', `Endpoint ${method} ${path} was not found`, {
-          cause: error,
-        });
+        throw createEndpointNotFoundError(method, path, error);
       }
 
       throw error;
@@ -248,11 +268,7 @@ export class PrismaEndpointRepository implements EndpointRepository {
           );
         }
         if (error.code === 'P2025') {
-          throw new MockForgeError(
-            'ENDPOINT_NOT_FOUND',
-            `Endpoint ${input.method} ${input.path} not found`,
-            { cause: error },
-          );
+          throw createEndpointNotFoundError(input.method, input.path, error);
         }
       }
 
@@ -269,16 +285,11 @@ export class PrismaEndpointRepository implements EndpointRepository {
             path: input.path,
           },
         },
-        include: {
-          fields: true,
-        },
+        include: INCLUDE_ORDERED_FIELDS,
       });
 
       if (!endpoint) {
-        throw new MockForgeError(
-          'ENDPOINT_NOT_FOUND',
-          `Endpoint ${input.method} ${input.path} not found`,
-        );
+        throw createEndpointNotFoundError(input.method, input.path);
       }
 
       const targetField = endpoint.fields.find((field) => field.name === input.fieldName);
