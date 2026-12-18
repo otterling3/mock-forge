@@ -30,6 +30,7 @@ describe('CLI Program Seam — validate', () => {
   });
 
   afterAll(async () => {
+    await resetTestDatabase(prisma);
     await prisma.$disconnect();
   });
 

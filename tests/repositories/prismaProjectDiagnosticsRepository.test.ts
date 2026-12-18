@@ -17,6 +17,7 @@ describe('Library API Seam — PrismaProjectDiagnosticsRepository', () => {
   });
 
   afterAll(async () => {
+    await resetTestDatabase(prisma);
     await diagnostics.disconnect();
   });
 

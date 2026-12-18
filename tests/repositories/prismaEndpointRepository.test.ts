@@ -18,6 +18,7 @@ describe('Persistence Integrity Seam — PrismaEndpointRepository', () => {
   });
 
   afterAll(async () => {
+    await resetTestDatabase(prisma);
     await prisma.$disconnect();
   });
 
