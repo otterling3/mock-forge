@@ -34,7 +34,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(fs.existsSync('.git')){try{cp.execFileSync('git',['config','core.hooksPath','.githooks'],{stdio:'ignore'});}catch{}try{fs.chmodSync('.githooks/pre-push',0o755);}catch{}}\""
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
