@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import { hostSchema, parseEnv, portSchema } from '../../src/config/env.js';
+import { TEST_POSTGRES_BASE_URL } from '../helpers/db.js';
+
+const DATABASE_URL = `${TEST_POSTGRES_BASE_URL}/mockforge`;
+const TEST_DATABASE_URL = `${TEST_POSTGRES_BASE_URL}/mockforge_test`;
+const ISOLATED_DATABASE_URL = `${TEST_POSTGRES_BASE_URL}/isolated`;
 
 describe('Environment Validation Seam (parseEnv)', () => {
   it('succeeds with only DATABASE_URL and applies defaults without requiring TEST_DATABASE_URL', () => {
     const parsed = parseEnv({
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+      DATABASE_URL,
     });
 
     expect(parsed).toEqual({
       NODE_ENV: 'development',
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+      DATABASE_URL,
       HOST: '127.0.0.1',
       PORT: 3000,
     });
@@ -19,7 +24,7 @@ describe('Environment Validation Seam (parseEnv)', () => {
   it('treats empty strings as undefined so optional fields and defaults still apply', () => {
     const parsed = parseEnv({
       NODE_ENV: '',
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+      DATABASE_URL,
       TEST_DATABASE_URL: '',
       HOST: '',
       PORT: '',
@@ -27,7 +32,7 @@ describe('Environment Validation Seam (parseEnv)', () => {
 
     expect(parsed).toEqual({
       NODE_ENV: 'development',
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+      DATABASE_URL,
       HOST: '127.0.0.1',
       PORT: 3000,
     });
@@ -36,16 +41,16 @@ describe('Environment Validation Seam (parseEnv)', () => {
   it('parses valid explicit NODE_ENV, TEST_DATABASE_URL, trimmed HOST, and coerced PORT', () => {
     const parsed = parseEnv({
       NODE_ENV: 'production',
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
-      TEST_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge_test',
+      DATABASE_URL,
+      TEST_DATABASE_URL,
       HOST: '  0.0.0.0  ',
       PORT: '8080',
     });
 
     expect(parsed).toEqual({
       NODE_ENV: 'production',
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
-      TEST_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge_test',
+      DATABASE_URL,
+      TEST_DATABASE_URL,
       HOST: '0.0.0.0',
       PORT: 8080,
     });
@@ -68,7 +73,7 @@ describe('Environment Validation Seam (parseEnv)', () => {
 
   it('fails fast with ZodError for malformed URLs, invalid NODE_ENV, blank HOST, and invalid PORT values', () => {
     const base = {
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+      DATABASE_URL,
     };
 
     expect(() => parseEnv({ DATABASE_URL: 'not-a-url' })).toThrowError(ZodError);
@@ -87,7 +92,7 @@ describe('Environment Validation Seam (parseEnv)', () => {
     const beforeHost = process.env['HOST'];
 
     parseEnv({
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/isolated',
+      DATABASE_URL: ISOLATED_DATABASE_URL,
       HOST: '0.0.0.0',
       PORT: '4000',
     });
@@ -102,7 +107,7 @@ describe('Environment Validation Seam (parseEnv)', () => {
     expect(portSchema.parse(8080)).toBe(8080);
 
     const base = {
-      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge',
+      DATABASE_URL,
     };
 
     const getIssues = (fn: () => unknown): string[] => {

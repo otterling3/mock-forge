@@ -11,10 +11,11 @@ import {
   ValidationReportError,
   type ProjectValidationRule,
 } from '../../src/services/ProjectValidator.js';
+import { TEST_POSTGRES_BASE_URL } from '../helpers/db.js';
 
 function createValidEnv(overrides: Partial<Env> = {}): Env {
   return {
-    DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/mockforge?schema=public',
+    DATABASE_URL: `${TEST_POSTGRES_BASE_URL}/mockforge?schema=public`,
     PORT: 3000,
     HOST: '127.0.0.1',
     NODE_ENV: 'test',

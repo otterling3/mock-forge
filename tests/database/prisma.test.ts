@@ -6,6 +6,9 @@ import {
   getPrismaClient,
 } from '../../src/database/prisma.js';
 import { disconnectPrismaClient as exportedDisconnectPrismaClient } from '../../src/index.js';
+import { TEST_POSTGRES_BASE_URL } from '../helpers/db.js';
+
+const DATABASE_URL = `${TEST_POSTGRES_BASE_URL}/mockforge`;
 
 describe('Lazy Prisma client module', () => {
   const originalDatabaseUrl = process.env['DATABASE_URL'];
@@ -31,7 +34,7 @@ describe('Lazy Prisma client module', () => {
   it('creates a PrismaClient when given an explicit connection string even without DATABASE_URL in process.env', async () => {
     delete process.env['DATABASE_URL'];
 
-    const client = createPrismaClient('postgresql://postgres:postgres@localhost:5432/mockforge');
+    const client = createPrismaClient(DATABASE_URL);
     expect(client).toBeDefined();
     await client.$disconnect();
   });
@@ -44,7 +47,7 @@ describe('Lazy Prisma client module', () => {
 
   it('caches and reuses the same PrismaClient instance when NODE_ENV is production', () => {
     process.env['NODE_ENV'] = 'production';
-    process.env['DATABASE_URL'] = 'postgresql://postgres:postgres@localhost:5432/mockforge';
+    process.env['DATABASE_URL'] = DATABASE_URL;
 
     const first = getPrismaClient();
     const second = getPrismaClient();
@@ -54,7 +57,7 @@ describe('Lazy Prisma client module', () => {
 
   it('disconnects the cached client and clears the singleton in disconnectPrismaClient()', async () => {
     process.env['NODE_ENV'] = 'production';
-    process.env['DATABASE_URL'] = 'postgresql://postgres:postgres@localhost:5432/mockforge';
+    process.env['DATABASE_URL'] = DATABASE_URL;
 
     const first = getPrismaClient();
     const disconnectSpy = vi.spyOn(first, '$disconnect');

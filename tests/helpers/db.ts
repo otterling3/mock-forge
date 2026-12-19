@@ -1,13 +1,52 @@
+import fsSync from 'node:fs';
+import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 import { createPrismaClient } from '../../src/database/prisma.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+
+const DEFAULT_REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const DEFAULT_TEST_POSTGRES_BASE_URL = 'postgresql://postgres:postgres@localhost:5432';
 
 const testDbEnvSchema = z.object({
   TEST_DATABASE_URL: z.url({
     error: 'TEST_DATABASE_URL must be set to a valid PostgreSQL connection URL for tests',
   }),
 });
+
+function resolveTestPostgresBaseUrl(): string {
+  let rawUrl = process.env['TEST_DATABASE_URL'];
+  if (!rawUrl) {
+    const envPath = path.join(DEFAULT_REPO_ROOT, '.env');
+    if (fsSync.existsSync(envPath)) {
+      rawUrl = dotenv.parse(fsSync.readFileSync(envPath, 'utf8'))['TEST_DATABASE_URL'];
+    }
+  }
+
+  if (!rawUrl) {
+    return DEFAULT_TEST_POSTGRES_BASE_URL;
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+    const hasAuth = parsed.username.length > 0 || parsed.password.length > 0;
+    const auth = hasAuth
+      ? `${parsed.username}${parsed.password.length > 0 ? `:${parsed.password}` : ''}@`
+      : '';
+    return `${parsed.protocol}//${auth}${parsed.host}`;
+  } catch {
+    return DEFAULT_TEST_POSTGRES_BASE_URL;
+  }
+}
+
+export const TEST_POSTGRES_BASE_URL = resolveTestPostgresBaseUrl();
+
+/**
+ * Quotes a PostgreSQL identifier safely, escaping embedded double quotes.
+ */
+export function quotePgIdentifier(identifier: string): string {
+  return `"${identifier.replaceAll('"', '""')}"`;
+}
 
 /**
  * Resolves and validates `TEST_DATABASE_URL`, lazily loading `.env` when reading `process.env`.
@@ -53,7 +92,7 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   }
 
   const tableList = tables
-    .map(({ tablename }) => `"public"."${tablename.replaceAll('"', '""')}"`)
+    .map(({ tablename }) => `"public".${quotePgIdentifier(tablename)}`)
     .join(', ');
 
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE;`);
